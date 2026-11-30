@@ -9,8 +9,9 @@
 # They go to App Store Connect only.
 #
 # Inputs that are not in this repository:
-#   - the prepared game images (DCUSA2019.cache, DCUSA2017.cache) and the boot screen titles,
-#     from the private repository ASSETS_REPO (default kristenadd/daytona-ci-assets), cloned
+#   - the prepared game images (DCUSA2019.cache, DCUSA2017.cache), the boot screen titles and
+#     the translated shaders with their pipeline lists (shaders/, put in the app), from the
+#     private repository ASSETS_REPO (default kristenadd/daytona-ci-assets), cloned
 #     with a read-only deploy key;
 #   - the logo and icons (branding.ini's pictures, tools/branding/README.md), from secrets. Only
 #     this workflow builds with them; local builds keep using branding.ini or the generic set.
@@ -295,6 +296,7 @@ jobs:
             -DDCUSA_IOS_BUNDLE_ID="${{ vars.IOS_BUNDLE_ID }}" \
             -DDCUSA_PREPARED_CACHE="$ASSETS/DCUSA2019.cache;$ASSETS/DCUSA2017.cache" \
             -DDCUSA_BOOT_TITLE="$ASSETS/boot/title.png" \
+            -DDCUSA_BUNDLE_SHADERS="$ASSETS/shaders" \
             -DDCUSA_BRANDING_FILE="$BRANDING_INI" \
             -DDCUSA_APP_VERSION="${{ needs.setup.outputs.version }}" \
             -DDCUSA_BUILD_NUMBER="${{ github.run_number }}"
