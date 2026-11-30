@@ -192,7 +192,8 @@ agreed to this).
       791 for 2017. iPhone 18 Pro Max: 620 shaders in 2.3 s, 820 pipelines in
       0.8 s, none failed. Phase 5 passes with it. The App Store workflow
       takes the shaders and lists from the private assets repo's `shaders/`
-      (edc875d; no workflow run since). Not yet: Vulkan has no warm-up.
+      (edc875d); build-only run 46484049982: both apps
+      exported with 620 translated shaders and both lists inside. Not yet: Vulkan has no warm-up.
    4. **Smaller items.** About 0.9 GB of Metal driver memory beyond its
       allocations (render passes hold transient memory while the game
       renders; PHASE3 "Memory"). The boot's 44 s loading screen on the phone
