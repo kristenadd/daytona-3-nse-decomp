@@ -182,7 +182,8 @@ agreed to this).
       10 s. Next: transcode BC to ASTC (same size as BC7/BC3, sampled by A15),
       best done on the Mac ahead of time and shipped beside the shaders,
       keyed by a hash of the uploaded data.
-   3. **Shader warm-up (done, 2026-11-30).** The iOS app carries the
+   3. **Shader warm-up: verified (2026-11-30).** The user played on the
+      iPhone 18 Pro Max: no hitches, a steady 60 fps. The iOS app carries the
       translated shaders (`DCUSA_BUNDLE_SHADERS`); before the game starts
       every shader is compiled and the listed pipelines built on all cores,
       "Compiling shaders" on the boot screen (`DCUSA_WARMUP`,
