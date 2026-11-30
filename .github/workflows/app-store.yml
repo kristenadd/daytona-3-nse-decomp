@@ -336,6 +336,11 @@ jobs:
             -authenticationKeyIssuerID "${{ secrets.NOTARY_API_ISSUER_ID }}"
           ipa=$(ls "$RUNNER_TEMP"/export/*.ipa | head -1)
           ls -l "$ipa"
+          # The translated shaders and pipeline lists must be in the app (counts only, no names).
+          metal=$(unzip -Z1 "$ipa" | grep -c '/shaders/msl/.*\.metal$' || true)
+          lists=$(unzip -Z1 "$ipa" | grep -c '/shaders/pipelines-.*\.txt$' || true)
+          echo "shaders in the app: $metal translated, $lists pipeline lists"
+          [ "$metal" -gt 0 ] && [ "$lists" -eq 2 ] || { echo "::error::the app has no translated shaders or pipeline lists"; exit 1; }
           echo "IPA=$ipa" >> "$GITHUB_ENV"
 
       - uses: ruby/setup-ruby@v1
