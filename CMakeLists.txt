@@ -448,6 +448,22 @@ if(dcusa_editions)
                         "${dcusa_bundle}/boot_title2017.png"
                 COMMENT "Copying the 2017 boot title")
         endif()
+        # The translated shaders in the app (shaders/ in the bundle: msl/*.metal,
+        # .refl and .json, src/*.json, pipelines-*.txt), so Documents needs no
+        # shaders folder; one there still wins. Made on the Mac from the
+        # player's game (README "Translating the shaders"), never committed.
+        # Empty: none in the app.
+        set(DCUSA_BUNDLE_SHADERS "${CMAKE_CURRENT_SOURCE_DIR}/build/mac-host/prepared/shaders" CACHE PATH
+            "translated shader folder to put in the iOS app (empty: none)")
+        if(DCUSA_BUNDLE_SHADERS AND EXISTS "${DCUSA_BUNDLE_SHADERS}/msl")
+            add_custom_command(TARGET DaytonaUSA POST_BUILD
+                COMMAND rsync -a --delete --include=/msl/ --include=/msl/*.metal --include=/msl/*.refl
+                        --include=/msl/*.json --include=/src/ --include=/src/*.json --include=/pipelines-*.txt
+                        --exclude=* "${DCUSA_BUNDLE_SHADERS}/" "${dcusa_bundle}/shaders/"
+                COMMENT "Copying the translated shaders")
+        elseif(DCUSA_BUNDLE_SHADERS)
+            message(STATUS "No translated shaders at ${DCUSA_BUNDLE_SHADERS}: the app reads Documents/shaders")
+        endif()
         if(EXISTS "${dcusa_boot_dir}/font.ttf")
             add_custom_command(TARGET DaytonaUSA POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy "${dcusa_boot_dir}/font.ttf" "${dcusa_bundle}/boot_font.ttf"

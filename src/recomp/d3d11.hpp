@@ -3,6 +3,8 @@
 // that device for. Method slots live in a guest address range below the import
 // thunks, so a virtual call lands here instead of failing as a missing function.
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "audio/ds_mixer.hpp"
 #include "recomp/cpu.hpp"
@@ -26,6 +28,10 @@ bool presented_frame(std::uint32_t* width, std::uint32_t* height, const std::uin
 // The window Present shows the frame in (its present() runs once per frame,
 // after the frame is drawn); nullptr runs offscreen.
 void set_presenter(dcusa::Presenter* presenter);
+// Before the game starts: the shader warm-up (gpu::warmup_start) with the boot
+// screen's bar showing its progress, when the boot screen is on. Returns when
+// it has finished.
+void warm_up_shaders(const std::vector<std::string>& lists, const std::string& record);
 
 // The display the game is told it has: DCUSA_RESOLUTION=WxH, 1920x1080 by
 // default. It sizes the back buffer only; the game renders its scene targets

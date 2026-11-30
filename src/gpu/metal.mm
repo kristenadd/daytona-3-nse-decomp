@@ -16,10 +16,15 @@
 #include <cmath>
 #include <cstdio>
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <mutex>
+#include <thread>
+#include <unordered_set>
 #include <sstream>
 #include <unordered_map>
 
@@ -756,6 +761,32 @@ std::string lite_shader(std::string src) {
     return src;
 }
 
+// A translation as this platform compiles it: the depth compares declared,
+// and for pixel shaders the lighter shadow filter, the lighter shaders
+// (DCUSA_LITE_PS) and trimmed inputs (DCUSA_TRIM_VS).
+std::string prepared_source(std::uint64_t key, bool vertex, std::string source, std::vector<std::uint32_t>* locations) {
+    source = declare_compared_as_depth(std::move(source));
+    if (!vertex) source = lighter_shadow_filter(source);
+    if (!vertex && std::find(lite_keys().begin(), lite_keys().end(), key) != lite_keys().end()) source = lite_shader(source);
+    if (!vertex && trim_enabled()) source = trim_fragment_inputs(source, locations);
+    return source;
+}
+
+// A vertex shader's inputs (location, semantic, index), from its .refl.
+void read_inputs(const std::string& base, Program& p) {
+    std::ifstream in(base + ".refl");
+    std::string kind;
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream ls(line);
+        ls >> kind;
+        if (kind != "input") continue;
+        Program::Input i;
+        ls >> i.location >> i.semantic >> i.index;
+        p.inputs.push_back(i);
+    }
+}
+
 Program& program(std::uint64_t key, bool vertex) {
     Device& d = *g_dev;
     Program& p = d.programs[key];
@@ -768,10 +799,7 @@ Program& program(std::uint64_t key, bool vertex) {
         problem("no translated shader " + key_text(key));
         return p;
     }
-    p.source = declare_compared_as_depth(source.UTF8String);
-    if (!vertex) p.source = lighter_shadow_filter(p.source);
-    if (!vertex && std::find(lite_keys().begin(), lite_keys().end(), key) != lite_keys().end()) p.source = lite_shader(p.source);
-    if (!vertex && trim_enabled()) p.source = trim_fragment_inputs(p.source, &p.locations);
+    p.source = prepared_source(key, vertex, source.UTF8String, &p.locations);
     std::string error;
     p.fn = compile_main0(p.source, &error);
     if (p.fn == nil) {
@@ -779,19 +807,7 @@ Program& program(std::uint64_t key, bool vertex) {
         problem("shader " + key_text(key) + " does not compile: " + error);
         return p;
     }
-    if (vertex) {
-        std::ifstream in(base + ".refl");
-        std::string kind;
-        std::string line;
-        while (std::getline(in, line)) {
-            std::istringstream ls(line);
-            ls >> kind;
-            if (kind != "input") continue;
-            Program::Input i;
-            ls >> i.location >> i.semantic >> i.index;
-            p.inputs.push_back(i);
-        }
-    }
+    if (vertex) read_inputs(base, p);
     return p;
 }
 
@@ -1435,7 +1451,115 @@ void note_use(NSArray<id<MTLBinding>>* bindings, StageUse* use) {
     }
 }
 
-const Pipeline* pipeline(const DrawState& s, Program& vs, Program& ps) {
+// The shader warm-up (warmup_start): every translated shader compiled, and
+// the pipelines in the lists built, before the game draws, so a scene's first
+// frames do not wait for the Metal compiler. Pipelines are found again by
+// describe(): the shader keys and everything the descriptor holds, as text,
+// one line each in the lists.
+struct Warmup {
+    std::atomic<unsigned> done{0}, total{0};
+    std::atomic<bool> finished{true};
+    std::unordered_map<std::string, Pipeline> pipelines;  // describe() line -> built
+    std::unordered_set<std::string> known;                // lines in the lists, and recorded since
+    std::FILE* record = nullptr;                          // new lines go here
+};
+Warmup g_warm;
+
+std::string describe(std::uint64_t vs, std::uint64_t ps, MTLRenderPipelineDescriptor* pd) {
+    char b[160];
+    std::snprintf(b, sizeof b, "v%016llx p%016llx s%lu z%lu,%lu a%d", static_cast<unsigned long long>(vs),
+                  static_cast<unsigned long long>(ps), static_cast<unsigned long>(pd.rasterSampleCount),
+                  static_cast<unsigned long>(pd.depthAttachmentPixelFormat),
+                  static_cast<unsigned long>(pd.stencilAttachmentPixelFormat), pd.alphaToCoverageEnabled ? 1 : 0);
+    std::string line = b;
+    MTLVertexDescriptor* vd = pd.vertexDescriptor;
+    std::uint32_t buffers = 0;
+    for (unsigned i = 0; i < 31; ++i) {
+        MTLVertexAttributeDescriptor* a = vd.attributes[i];
+        if (a.format == MTLVertexFormatInvalid) continue;
+        std::snprintf(b, sizeof b, " A%u,%lu,%lu,%lu", i, static_cast<unsigned long>(a.format),
+                      static_cast<unsigned long>(a.offset), static_cast<unsigned long>(a.bufferIndex));
+        line += b;
+        if (a.bufferIndex < 31) buffers |= 1u << a.bufferIndex;
+    }
+    for (unsigned i = 0; i < 31; ++i) {
+        if (!(buffers & (1u << i))) continue;
+        MTLVertexBufferLayoutDescriptor* l = vd.layouts[i];
+        std::snprintf(b, sizeof b, " L%u,%lu,%lu,%lu", i, static_cast<unsigned long>(l.stride),
+                      static_cast<unsigned long>(l.stepFunction), static_cast<unsigned long>(l.stepRate));
+        line += b;
+    }
+    for (unsigned i = 0; i < kTargets; ++i) {
+        MTLRenderPipelineColorAttachmentDescriptor* c = pd.colorAttachments[i];
+        if (c.pixelFormat == MTLPixelFormatInvalid) continue;
+        std::snprintf(b, sizeof b, " C%u,%lu,%d,%lu,%lu,%lu,%lu,%lu,%lu,%lu", i, static_cast<unsigned long>(c.pixelFormat),
+                      c.blendingEnabled ? 1 : 0, static_cast<unsigned long>(c.sourceRGBBlendFactor),
+                      static_cast<unsigned long>(c.destinationRGBBlendFactor), static_cast<unsigned long>(c.rgbBlendOperation),
+                      static_cast<unsigned long>(c.sourceAlphaBlendFactor),
+                      static_cast<unsigned long>(c.destinationAlphaBlendFactor),
+                      static_cast<unsigned long>(c.alphaBlendOperation), static_cast<unsigned long>(c.writeMask));
+        line += b;
+    }
+    return line;
+}
+
+// The descriptor a describe() line was made from, without its functions.
+MTLRenderPipelineDescriptor* parse_described(const std::string& line, std::uint64_t* vs, std::uint64_t* ps) {
+    MTLRenderPipelineDescriptor* pd = [MTLRenderPipelineDescriptor new];
+    MTLVertexDescriptor* vd = [MTLVertexDescriptor vertexDescriptor];
+    std::istringstream in(line);
+    std::string t;
+    bool have_vs = false;
+    while (in >> t) {
+        const char* a = t.c_str() + 1;
+        unsigned long v[10] = {};
+        switch (t[0]) {
+            case 'v': *vs = std::strtoull(a, nullptr, 16), have_vs = true; break;
+            case 'p': *ps = std::strtoull(a, nullptr, 16); break;
+            case 's': pd.rasterSampleCount = std::strtoul(a, nullptr, 10); break;
+            case 'z':
+                if (std::sscanf(a, "%lu,%lu", &v[0], &v[1]) != 2) return nil;
+                pd.depthAttachmentPixelFormat = static_cast<MTLPixelFormat>(v[0]);
+                pd.stencilAttachmentPixelFormat = static_cast<MTLPixelFormat>(v[1]);
+                break;
+            case 'a': pd.alphaToCoverageEnabled = std::atoi(a) != 0; break;
+            case 'A':
+                if (std::sscanf(a, "%lu,%lu,%lu,%lu", &v[0], &v[1], &v[2], &v[3]) != 4 || v[0] >= 31) return nil;
+                vd.attributes[v[0]].format = static_cast<MTLVertexFormat>(v[1]);
+                vd.attributes[v[0]].offset = v[2];
+                vd.attributes[v[0]].bufferIndex = v[3];
+                break;
+            case 'L':
+                if (std::sscanf(a, "%lu,%lu,%lu,%lu", &v[0], &v[1], &v[2], &v[3]) != 4 || v[0] >= 31) return nil;
+                vd.layouts[v[0]].stride = v[1];
+                vd.layouts[v[0]].stepFunction = static_cast<MTLVertexStepFunction>(v[2]);
+                vd.layouts[v[0]].stepRate = v[3];
+                break;
+            case 'C': {
+                if (std::sscanf(a, "%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6],
+                                &v[7], &v[8], &v[9]) != 10 || v[0] >= kTargets)
+                    return nil;
+                MTLRenderPipelineColorAttachmentDescriptor* c = pd.colorAttachments[v[0]];
+                c.pixelFormat = static_cast<MTLPixelFormat>(v[1]);
+                c.blendingEnabled = v[2] != 0;
+                c.sourceRGBBlendFactor = static_cast<MTLBlendFactor>(v[3]);
+                c.destinationRGBBlendFactor = static_cast<MTLBlendFactor>(v[4]);
+                c.rgbBlendOperation = static_cast<MTLBlendOperation>(v[5]);
+                c.sourceAlphaBlendFactor = static_cast<MTLBlendFactor>(v[6]);
+                c.destinationAlphaBlendFactor = static_cast<MTLBlendFactor>(v[7]);
+                c.alphaBlendOperation = static_cast<MTLBlendOperation>(v[8]);
+                c.writeMask = static_cast<MTLColorWriteMask>(v[9]);
+                break;
+            }
+            default: return nil;
+        }
+    }
+    if (!have_vs) return nil;
+    pd.vertexDescriptor = vd;
+    return pd;
+}
+
+const Pipeline* pipeline(const DrawState& s, Program& vs, Program& ps, bool plain) {
     Device& d = *g_dev;
     // The key covers everything the descriptor reads, as raw bytes: this runs
     // on every draw, and formatting it as text was most of the draw's cost.
@@ -1521,6 +1645,17 @@ const Pipeline* pipeline(const DrawState& s, Program& vs, Program& ps) {
         pd.depthAttachmentPixelFormat = dt->format;
         if (has_stencil(dt->format)) pd.stencilAttachmentPixelFormat = dt->format;
     }
+    // Built by the warm-up? (Only for the shaders as translated, not a test's
+    // or a variant's functions.) Otherwise built here, and recorded.
+    std::string line;
+    if (plain && (g_warm.record != nullptr || !g_warm.pipelines.empty())) {
+        line = describe(s.vs, s.ps, pd);
+        if (auto it = g_warm.pipelines.find(line); it != g_warm.pipelines.end()) {
+            ++d.stats.pipelines;
+            d.pipelines[k] = it->second;
+            return &d.pipelines[k];
+        }
+    }
     NSError* error = nil;
     MTLRenderPipelineReflection* reflection = nil;
     hitch::Timer build_timer(hitch::Pipeline);
@@ -1540,6 +1675,10 @@ const Pipeline* pipeline(const DrawState& s, Program& vs, Program& ps) {
                 (error ? std::string(error.localizedDescription.UTF8String).substr(0, 300) : "?"));
     } else {
         ++d.stats.pipelines;
+        if (!line.empty() && g_warm.record != nullptr && g_warm.known.insert(line).second) {
+            std::fprintf(g_warm.record, "%s\n", line.c_str());
+            std::fflush(g_warm.record);
+        }
     }
     d.pipelines[k] = made;
     return state ? &d.pipelines[k] : nullptr;
@@ -1682,6 +1821,7 @@ id<MTLRenderCommandEncoder> prepare(const DrawState& s, MTLPrimitiveType* prim) 
         flat.fn = compile_main0("#include <metal_stdlib>\nusing namespace metal;\n"
                                 "fragment float4 main0() { return float4(0.45, 0.45, 0.45, 1.0); }\n", nullptr);
     Program* ps_ptr = is_flat ? &flat : s.ps != 0 ? &program(s.ps, false) : &none;
+    Program* const plain_ps = ps_ptr;
     if (s.ps != 0 && ps_ptr->fn == nil) return nil;
     // Source-alpha blending into target 0: the alpha-discard variant, if any.
     static const bool alpha_discard = [] {
@@ -1706,6 +1846,7 @@ id<MTLRenderCommandEncoder> prepare(const DrawState& s, MTLPrimitiveType* prim) 
         if (it->second.fn != nil) ps_ptr = &it->second;
     }
     Program& ps = *ps_ptr;
+    const bool plain = !is_flat && ps_ptr == plain_ps;
     // The pair's vertex function, looked up once (most draws repeat the last pair).
     static std::uint64_t last_vs = 0, last_ps = ~0ull;
     static Program* last = nullptr;
@@ -1716,7 +1857,7 @@ id<MTLRenderCommandEncoder> prepare(const DrawState& s, MTLPrimitiveType* prim) 
     }
     Program& vs = *last;
     if (vs.fn == nil) return nil;
-    const Pipeline* pl = pipeline(s, vs, ps);
+    const Pipeline* pl = pipeline(s, vs, ps, plain);
     if (pl == nullptr) return nil;
     id<MTLRenderPipelineState> state = pl->state;
     stand_ins();
@@ -1876,6 +2017,137 @@ id<MTLRenderCommandEncoder> prepare(const DrawState& s, MTLPrimitiveType* prim) 
     return e;
 }
 
+
+// Is this translation a vertex shader? (Its main0 is declared `vertex ...`.)
+bool is_vertex_source(const std::string& src) {
+    const std::size_t at = src.find(" main0(");
+    if (at == std::string::npos) return false;
+    const std::size_t bol = src.rfind('\n', at);
+    const std::string head = src.substr(bol == std::string::npos ? 0 : bol + 1, at - (bol == std::string::npos ? 0 : bol + 1));
+    return head.find("vertex ") != std::string::npos;
+}
+
+// The warm-up's work, on a thread of its own while the caller shows progress.
+// Nothing else touches the programs or pipelines until it has finished (the
+// game has not started).
+void run_warmup(std::vector<std::string> lists, std::string record) {
+    @autoreleasepool {
+        Device& d = *g_dev;
+        const auto t0 = std::chrono::steady_clock::now();
+        std::vector<std::string> wanted;
+        for (const std::string& path : lists) {
+            std::ifstream in(path);
+            std::string line;
+            while (std::getline(in, line))
+                if (!line.empty() && line[0] != '#' && g_warm.known.insert(line).second) wanted.push_back(line);
+        }
+        // Every translated shader.
+        struct Source {
+            std::uint64_t key;
+            bool vertex;
+            std::string text;
+            std::vector<std::uint32_t> locations;
+        };
+        std::vector<Source> sources;
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator(d.shader_dir + "/msl", ec)) {
+            if (entry.path().extension() != ".metal") continue;
+            const std::uint64_t key = std::strtoull(entry.path().stem().c_str(), nullptr, 16);
+            if (key == 0 || d.programs.count(key)) continue;
+            std::ifstream in(entry.path());
+            std::stringstream text;
+            text << in.rdbuf();
+            Source src{key, false, text.str(), {}};
+            src.vertex = is_vertex_source(src.text);
+            src.text = prepared_source(key, src.vertex, std::move(src.text), &src.locations);
+            sources.push_back(std::move(src));
+        }
+        g_warm.total = static_cast<unsigned>(sources.size() + wanted.size());
+
+        // The shaders, compiled on every core.
+        std::vector<id<MTLFunction>> fns(sources.size());
+        {
+            id<MTLFunction> __strong* out = fns.data();
+            const Source* in = sources.data();
+            dispatch_apply(sources.size(), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t i) {
+                @autoreleasepool {
+                    out[i] = compile_main0(in[i].text, nullptr);
+                }
+                ++g_warm.done;
+            });
+        }
+        unsigned shader_failures = 0;
+        for (std::size_t i = 0; i < sources.size(); ++i) {
+            Program& p = d.programs[sources[i].key];
+            p.fn = fns[i];
+            p.source = std::move(sources[i].text);
+            p.locations = std::move(sources[i].locations);
+            if (p.fn == nil) {
+                p.failed = true;
+                ++shader_failures;
+                continue;
+            }
+            if (sources[i].vertex) read_inputs(d.shader_dir + "/msl/" + key_text(sources[i].key), p);
+        }
+        const auto t1 = std::chrono::steady_clock::now();
+
+        // The pipelines in the lists, with the functions a draw would use.
+        std::vector<MTLRenderPipelineDescriptor*> pds;
+        std::vector<const std::string*> pd_lines;
+        for (const std::string& line : wanted) {
+            std::uint64_t vs = 0, ps = 0;
+            MTLRenderPipelineDescriptor* pd = parse_described(line, &vs, &ps);
+            Program* psp = ps != 0 ? &program(ps, false) : nullptr;
+            if (pd == nil || (psp != nullptr && psp->fn == nil)) {
+                ++g_warm.done;
+                continue;
+            }
+            Program& vsp = vertex_for(vs, psp);
+            if (vsp.fn == nil) {
+                ++g_warm.done;
+                continue;
+            }
+            pd.vertexFunction = vsp.fn;
+            pd.fragmentFunction = psp != nullptr ? psp->fn : nil;
+            pds.push_back(pd);
+            pd_lines.push_back(&line);
+        }
+        std::vector<Pipeline> built(pds.size());
+        {
+            Pipeline* out = built.data();
+            MTLRenderPipelineDescriptor* __strong* in = pds.data();
+            id<MTLDevice> dev = d.dev;
+            dispatch_apply(pds.size(), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t i) {
+                @autoreleasepool {
+                    MTLRenderPipelineReflection* reflection = nil;
+                    out[i].state = [dev newRenderPipelineStateWithDescriptor:in[i]
+                                                                     options:MTLPipelineOptionBindingInfo
+                                                                  reflection:&reflection
+                                                                       error:nil];
+                    if (reflection != nil) {
+                        note_use(reflection.vertexBindings, &out[i].vs);
+                        note_use(reflection.fragmentBindings, &out[i].ps);
+                    }
+                }
+                ++g_warm.done;
+            });
+        }
+        unsigned pipeline_failures = 0;
+        for (std::size_t i = 0; i < built.size(); ++i) {
+            if (built[i].state == nil) ++pipeline_failures;
+            else g_warm.pipelines.emplace(*pd_lines[i], built[i]);
+        }
+        if (!record.empty()) {
+            std::filesystem::create_directories(std::filesystem::path(record).parent_path(), ec);
+            g_warm.record = std::fopen(record.c_str(), "a");
+        }
+        const auto t2 = std::chrono::steady_clock::now();
+        std::fprintf(stderr, "metal: warm-up: %zu shaders (%u failed) in %.1f s, %zu pipelines (%u failed) in %.1f s\n",
+                     sources.size(), shader_failures, std::chrono::duration<double>(t1 - t0).count(), pds.size(),
+                     pipeline_failures, std::chrono::duration<double>(t2 - t1).count());
+        g_warm.finished.store(true, std::memory_order_release);
+    }
+}
 }  // namespace
 
 void selftest_bc(id<MTLDevice> dev);
@@ -1908,6 +2180,25 @@ bool enabled() {
     std::fprintf(stderr, "metal: %s, BCn %s, 32-bit float filtering %s\n", dev.name.UTF8String,
                  dev.supportsBCTextureCompression ? "yes" : "no", dev.supports32BitFloatFiltering ? "yes" : "no");
     return true;
+}
+
+void warmup_start(const std::vector<std::string>& lists, const std::string& record) {
+    if (g_dev == nullptr || !g_warm.finished.load()) return;
+    if (const char* v = std::getenv("DCUSA_WARMUP"); v != nullptr && std::strcmp(v, "0") == 0) {
+        // Still record what is built, so the lists grow.
+        if (!record.empty()) g_warm.record = std::fopen(record.c_str(), "a");
+        return;
+    }
+    g_warm.done = 0;
+    g_warm.total = 0;
+    g_warm.finished = false;
+    std::thread(run_warmup, lists, record).detach();
+}
+
+bool warmup_progress(unsigned* done, unsigned* total) {
+    *done = g_warm.done.load();
+    *total = g_warm.total.load();
+    return g_warm.finished.load(std::memory_order_acquire);
 }
 
 bool is_bc(std::uint32_t dxgi) {

@@ -124,7 +124,18 @@ the app opens on the launcher (as on the Mac, above: the edition, START,
 OPTIONS, CONTROLS; a controller or a hardware keyboard drives it);
 `DEVICECTL_CHILD_DCUSA_EDITION=2017` skips it. The game writes to
 `Documents/container` (2019) or `Documents/container-2017`. Shaders cannot be translated on the device, so the shaders folder must
-already hold every shader the game uses. In the Simulator, put them in place
+already hold every shader the game uses. The build puts the Mac's translated
+shaders in the app (`DCUSA_BUNDLE_SHADERS`), so Documents needs a `shaders`
+folder only to override them.
+
+Before the game starts, every shader is compiled for the device's GPU and the
+pipelines the game is known to use are built, all cores at once, while the
+boot screen shows "Compiling shaders" with its bar (`DCUSA_WARMUP`). Without
+it a scene's first frames waited for the Metal compiler (the hitches the first
+time a course or effect appears). The pipelines come from `pipelines-<edition>.txt`
+in the shader folder and the container's `pipelines.txt`, to which every run
+appends the pipelines it had to build during play. Metal keeps what it compiled,
+so later starts pass this screen in a moment until iOS or the app changes. In the Simulator, put them in place
 with `xcrun simctl get_app_container booted local.dcusa.DaytonaUSA data` and
 copy into its `Documents`; `cp -cR` clones the 5 GB game folder without using
 space. (A symlink does not work: the install scan does not follow links.)
@@ -435,7 +446,8 @@ gives it Game Mode's CPU and GPU priority while it is in front.
 | `DCUSA_VK_EAGER_RESOLVE=1` | Vulkan: resolve multisampled targets at the end of every pass instead of when read (to compare). |
 | `DCUSA_VK_IMMEDIATE_CLEAR=1` | Vulkan: record clears at once instead of as the next pass's load operation (to compare). |
 | `DCUSA_VK_CHECK=1` | Vulkan: report a texture read while it still owes a resolve or a clear (a renderer bug). |
-| `DCUSA_SHADERS=<dir>` | Shader folder (default `<cache folder>/shaders`; `Documents/shaders` on iOS). |
+| `DCUSA_SHADERS=<dir>` | Shader folder (default `<cache folder>/shaders`; on iOS `Documents/shaders`, else the app's own). |
+| `DCUSA_WARMUP=0` | No shader warm-up before the game starts (default on with Metal: every translated shader compiled and the listed pipelines built, "Compiling shaders" on the boot screen; the log line `metal: warm-up` gives the counts and times). Pipelines built during play are still appended to the container's `pipelines.txt`. Vulkan has no warm-up yet. |
 | `DCUSA_TRANSLATE=1` | Translate shaders that have no translation yet, during the run. dcrun always sets it (any value counts as on); iOS never translates. |
 
 ### Environment variables: diagnostics and tests
@@ -505,6 +517,7 @@ gives it Game Mode's CPU and GPU priority while it is in front.
 | `DCUSA_BUILD_NUMBER` | The app's build number, `CFBundleVersion` (default `1`; the App Store workflow uses the run number). |
 | `DCUSA_PLATFORM` | `apple` (Metal, AppKit / UIKit) or `sdl` (Vulkan and SDL3: Linux, and the Mac test build). Default: `apple` on Apple systems, `sdl` elsewhere. Presets `mac-sdl` and `linux-deck`. |
 | `DCUSA_LINUX_SYSROOT`, `DCUSA_LLVM` | The Linux cross build (`cmake/linux-x86_64.cmake`): the sysroot (default `build/toolchains/sniper`) and the LLVM folder (default `/opt/homebrew/opt/llvm`). |
+| `DCUSA_BUNDLE_SHADERS` | Translated shader folder put in the iOS app as `shaders` (`msl/*.metal`, `.refl`, `.json`, `src/*.json`, `pipelines-*.txt`; default `<prepared>/shaders`; empty or missing: none, and the app reads `Documents/shaders`). A `Documents/shaders` folder wins over it. |
 | `DCUSA_BOOT_TITLE` | Title image put in the iOS app (default `<prepared>/boot/title.png`; a `title2017.png` beside it goes in too). |
 | `DCUSA_BRANDING_FILE` | Remap file for the launcher logo and app icons (default `branding.ini` beside CMakeLists.txt, not committed; without it the generic ones). Keys `logo`, `icon`, `vision_back`, `vision_front`; [tools/branding/README.md](tools/branding/README.md). |
 
@@ -570,7 +583,16 @@ build/mac-host/mslcheck build/mac-host/prepared/shaders/msl
 Later runs with the same `DCUSA_SHADERS` use the translations' bindings, and
 capture any request they have not seen (a windowed run does this by itself).
 The translation also writes `<key>.spv`, the Vulkan module the Linux build
-uses. Headless, add `DCUSA_METAL=1` to draw with Metal instead of the 2D software
+uses.
+
+The shader warm-up's pipeline lists (`pipelines-2019.txt`,
+`pipelines-2017.txt` in the shader folder) are recorded from headless runs:
+attract with no input, whose demos drive every course, and a Quick Race on
+each of the six courses. Run `tools/shaderprep/record_pipelines.sh 2019 "<game
+library folder>"` (then `2017`); it adds what it finds to the edition's list.
+About 25 minutes each on an M3 Max. Any pipeline a player's run builds during
+play also goes into that container's `pipelines.txt` and is built at the next
+start. Headless, add `DCUSA_METAL=1` to draw with Metal instead of the 2D software
 reference; `DCUSA_FRAME=<path>` writes presented frames as PPM. The shader folder holds the player's
 shader source and stays out of the repository.
 

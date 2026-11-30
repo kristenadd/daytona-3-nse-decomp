@@ -133,6 +133,17 @@ void submit();
 // and for a drawable.
 void rt_waits(double* gpu_ms, double* drawable_ms);
 
+// The shader warm-up: before the game's first draw, every translated shader
+// is compiled (on all cores, in the background) and the pipelines listed in
+// `lists` are built (one describe() line each: the shader keys and the
+// descriptor), so a scene's first frames do not wait for the compiler.
+// Pipelines built later during the run are appended to `record` (also one of
+// the lists, so the next start builds them too). DCUSA_WARMUP=0: no warm-up,
+// recording only. warmup_progress is true once it has finished (or never
+// started); done of total counts shaders and pipelines.
+void warmup_start(const std::vector<std::string>& lists, const std::string& record);
+bool warmup_progress(unsigned* done, unsigned* total);
+
 // A CAMetalLayer (as void*, so C++ callers need no Objective-C) that show()
 // draws into; nullptr detaches it.
 void set_layer(void* ca_metal_layer);

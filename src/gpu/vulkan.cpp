@@ -2688,6 +2688,12 @@ std::uint64_t gpu_busy_us() { return g_gpu_us.load(std::memory_order_relaxed); }
 std::uint64_t frames_completed() { return g_frames_done.load(std::memory_order_acquire); }
 
 bool set_guest_ring(void*, std::size_t) { return false; }
+// No warm-up on Vulkan yet: pipelines are built at their first draw.
+void warmup_start(const std::vector<std::string>&, const std::string&) {}
+bool warmup_progress(unsigned* done, unsigned* total) {
+    *done = *total = 0;
+    return true;
+}
 
 bool frame_gpu_times(std::uint64_t frame, std::uint64_t* start_us, std::uint64_t* end_us) {
     const FrameTimes& f = g_frame_times[frame % kFrameTimes];

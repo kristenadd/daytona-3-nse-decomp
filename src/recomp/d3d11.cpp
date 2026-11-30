@@ -1998,7 +1998,9 @@ void count_shown_picture(int attract_ticks, std::uint32_t race64) {
     }
     gpu::upload_texture(kOverlayTexture, px.data(), px.size(), w * 4);
 }
-bool boot_screen_shown() {
+// The boot screen's title image and font, loaded once. False when it is off
+// or has no image.
+bool boot_screen_ready() {
     static const bool on = [] {
         const char* e = std::getenv("DCUSA_BOOT_SCREEN");
         if (e == nullptr || std::atoi(e) == 0) return false;
@@ -2020,7 +2022,11 @@ bool boot_screen_shown() {
         }
         return true;
     }();
-    if (!on) return false;
+    return on;
+}
+
+bool boot_screen_shown() {
+    if (!boot_screen_ready()) return false;
     // After the state turns 8 the game still shows its network screen (about
     // 45 presents), then black (about 60), then the CRIWARE logo on white:
     // hold the boot screen 110 presents more, so it gives way to the logo.
@@ -2029,10 +2035,10 @@ bool boot_screen_shown() {
     return after++ < 110;
 }
 
+void show_boot_picture(int percent, const std::string& label);
+
 // The boot screen's picture for this present: uploaded when its text changes.
 void show_boot_screen() {
-    static std::string shown;
-    static bool created = false;
     std::string label;
     if (g_boot_state == 0) {
         label = g_boot_percent < 0 ? "Loading" : "Loading  " + std::to_string(g_boot_percent) + "%";
@@ -2043,6 +2049,13 @@ void show_boot_screen() {
         if (ms % 1000 < 600) label = "Checking network";
     }
     const int percent = g_boot_state == 0 ? std::max(0, g_boot_percent) : -1;
+    show_boot_picture(percent, label);
+}
+
+// The boot screen's picture with this bar and label: uploaded when they change.
+void show_boot_picture(int percent, const std::string& label) {
+    static std::string shown;
+    static bool created = false;
     const std::string key = label + "|" + std::to_string(percent);
     if (key != shown) {
         if (std::getenv("DCUSA_SHOW_TRACE")) std::fprintf(stderr, "boot screen: %s (state %u)\n", key.c_str(), g_boot_state);
@@ -4283,6 +4296,22 @@ void plain_call(Cpu& c, Kind kind, std::uint32_t slot) {
 }  // namespace
 
 void set_presenter(dcusa::Presenter* presenter) { g_presenter = presenter; }
+
+void warm_up_shaders(const std::vector<std::string>& lists, const std::string& record) {
+    gpu::warmup_start(lists, record);
+    const bool screen = boot_screen_ready();
+    unsigned done = 0, total = 0;
+    while (!gpu::warmup_progress(&done, &total)) {
+        // The boot screen, its bar showing the compile ("Compiling shaders  42%").
+        if (screen) {
+            const int percent = total != 0 ? static_cast<int>(100ull * done / total) : 0;
+            show_boot_picture(percent, "Compiling shaders  " + std::to_string(percent) + "%");
+        }
+        gpu::submit();
+        if (g_presenter != nullptr) g_presenter->present();
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+}
 
 bool presented_frame(std::uint32_t* width, std::uint32_t* height, const std::uint8_t** rgba) {
     if (g_frame.empty() || g_frame_w == 0) return false;

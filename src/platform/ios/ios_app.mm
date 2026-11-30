@@ -144,12 +144,18 @@ void* run_game(void*) {
                              heat >= 0 && heat < 4 ? kThermal[heat] : "?");
         }
     }).detach();
-    const std::filesystem::path shaders = docs / "shaders";
+    // The translated shaders: Documents/shaders when there is one (newer than
+    // the app's, or for a build without them), else the ones the build put in
+    // the app (DCUSA_BUNDLE_SHADERS).
+    std::filesystem::path shaders = docs / "shaders";
     std::error_code ec;
+    if (!std::filesystem::is_directory(shaders / "msl", ec))
+        if (NSString* bundled = [NSBundle.mainBundle pathForResource:@"shaders" ofType:nil])
+            shaders = bundled.UTF8String;
     if (!g.choice || !std::filesystem::is_directory(shaders / "msl", ec)) {
         say("Copy into this app's folder (Files app, or Finder with the device connected):\n"
             "  DCUSA2019.cache and / or DCUSA2017.cache (from dcprepare on a Mac)\n"
-            "  shaders (with msl and src inside)\n"
+            "  shaders (with msl and src inside; not needed when the app has its own)\n"
             "  the Daytona Championship USA game folder(s)\n\n" + g.no_choice);
         return nullptr;
     }
@@ -226,6 +232,14 @@ void* run_game(void*) {
     g.audio = dcusa::make_core_audio_output();
     if (!g.audio->start(dcusa::audio::DsMixer::kOutputRate, dcusa::audio::DsMixer::pull, &dcusa::recomp::sound_mixer()))
         g.audio.reset();
+    // Every shader compiled and the known pipelines built before the game
+    // starts ("Compiling shaders" on the boot screen): pipelines-<edition>.txt
+    // beside the shaders, and the ones this device built in earlier runs.
+    {
+        const std::string id(dcusa::edition_info(choice.edition).id);
+        const std::string record = (writable / "pipelines.txt").string();
+        dcusa::recomp::warm_up_shaders({(shaders / ("pipelines-" + id + ".txt")).string(), record}, record);
+    }
     std::fprintf(stderr, "ios: starting the game\n");
     try {
         g.process->start(dcusa::recomp::translated_entries(choice.edition));

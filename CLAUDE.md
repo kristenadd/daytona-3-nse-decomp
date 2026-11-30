@@ -182,7 +182,16 @@ agreed to this).
       10 s. Next: transcode BC to ASTC (same size as BC7/BC3, sampled by A15),
       best done on the Mac ahead of time and shipped beside the shaders,
       keyed by a hash of the uploaded data.
-   3. **Smaller items.** About 0.9 GB of Metal driver memory beyond its
+   3. **Shader warm-up (done, 2026-11-30).** The iOS app carries the
+      translated shaders (`DCUSA_BUNDLE_SHADERS`); before the game starts
+      every shader is compiled and the listed pipelines built on all cores,
+      "Compiling shaders" on the boot screen (`DCUSA_WARMUP`,
+      `gpu::warmup_start`). Lists from `tools/shaderprep/record_pipelines.sh`
+      (attract and a race per course, both editions): 820 pipelines for 2019,
+      791 for 2017. iPhone 18 Pro Max: 620 shaders in 2.3 s, 820 pipelines in
+      0.8 s, none failed. Phase 5 passes with it. Not yet: the App Store
+      workflow's assets have no shaders, and Vulkan has no warm-up.
+   4. **Smaller items.** About 0.9 GB of Metal driver memory beyond its
       allocations (render passes hold transient memory while the game
       renders; PHASE3 "Memory"). The boot's 44 s loading screen on the phone
       (Future work, "Boot time, further").

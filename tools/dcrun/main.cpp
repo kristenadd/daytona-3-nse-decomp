@@ -407,6 +407,16 @@ int main(int argc, char** argv) {
             audio->start(dcusa::audio::DsMixer::kOutputRate, dcusa::audio::DsMixer::pull, &dcusa::recomp::sound_mixer());
         }
     }
+    // Shaders compiled and known pipelines built before the game starts
+    // ("Compiling shaders" on the boot screen): pipelines-<edition>.txt in the
+    // shader folder, and the ones built in this container's earlier runs.
+    if (dcusa::gpu::enabled()) {
+        const std::filesystem::path record = cache_dir / dcusa::container_name(image.edition) / "pipelines.txt";
+        std::vector<std::string> lists{record.string()};
+        if (const char* shaders = std::getenv("DCUSA_SHADERS"))
+            lists.insert(lists.begin(), (std::filesystem::path(shaders) / ("pipelines-" + std::string(info.id) + ".txt")).string());
+        dcusa::recomp::warm_up_shaders(lists, record.string());
+    }
     std::fprintf(stderr, "%.*s entry %08X, %zu imports\n", static_cast<int>(info.id.size()), info.id.data(),
                  static_cast<unsigned>(process.entry()), process.imports().size());
     try {
