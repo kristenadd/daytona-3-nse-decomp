@@ -133,7 +133,14 @@ full lock while held, eased in over 100 ms) and the view change (views 1 to 4
 in turn, starting after the game's DEFAULT CAMERA); on the right the gas
 (tall) and brake (wide) pedals, gear down / up above the brake, and START
 top right. Opaque in menus, they fade to translucent while the race clock
-runs. They hide when a controller connects. Not on visionOS. The game writes to
+runs. They hide when a controller connects. Not on visionOS. On an iPhone each
+press is felt as a tap, and in touch play the game's rumble plays on the phone.
+
+Controllers rumble with the game's wheel force feedback (Mac, iOS, Linux and
+the Deck): the host stands in for the cabinet's force-feedback helper
+(`InpWrapper.exe`) and turns the motor commands into rumble as daytona-shim
+does, shake from grass, kerbs, scraping and hits on the large motor and a
+little of the steady cornering pull on the small one. The game writes to
 `Documents/container` (2019) or `Documents/container-2017`. Shaders cannot be translated on the device, so the shaders folder must
 already hold every shader the game uses. The build puts the Mac's translated
 shaders in the app (`DCUSA_BUNDLE_SHADERS`), so Documents needs a `shaders`
@@ -409,6 +416,10 @@ edition started last, shown first.
 controller is connected), Off, or Always (shown with a controller too).
 `DCUSA_TOUCH` overrides it.
 
+"Vibration" (`vibration`, on by default): controller rumble, and on an iPhone
+the touch controls' taps and the rumble in touch play. Off sets
+`DCUSA_RUMBLE=0`.
+
 The app declares itself a racing game with Game Mode support
 (`LSApplicationCategoryType`, `LSSupportsGameMode` in Info.plist), so iOS
 gives it Game Mode's CPU and GPU priority while it is in front.
@@ -426,6 +437,8 @@ gives it Game Mode's CPU and GPU priority while it is in front.
 | `DCUSA_TITLE_DIR=<folder>` | Where the editions' title images (`title.png`, `title2017.png`) are looked for first, for the boot screen (default `<cache folder>/boot`; the Mac app sets its own). |
 | `DCUSA_PAD=0` | Ignore game controllers. |
 | `DCUSA_TOUCH=0\|1\|2` | iPhone / iPad touch controls: 0 off, 1 while no controller is connected, 2 always (the Simulator always reports a virtual controller, so test there with 2). Default: the Settings app's "Touch controls" (Automatic, as 1). |
+| `DCUSA_RUMBLE=<percent>` | Strength of the rumble from the game's force feedback (controllers; on an iPhone also the touch controls' taps and the phone's rumble in touch play). Default 100; 0 turns it off. |
+| `DCUSA_FFB=0` | Do not stand in for the force-feedback helper: the game gets no helper and sends no forces (no rumble). |
 | `DCUSA_TOUCH_STEER_MS=<ms>` | Touch steering: time from centre to full lock while an arrow is held (default 100; back to centre twice as fast; 0: at once). |
 | `DCUSA_PAD_SCRIPT=<file>` | Play a pad script instead of a controller (`src/runtime/pad_script.hpp`; on iOS a file in Documents). Its frames count presents. |
 | `DCUSA_PAD_SCRIPT_FROM=attract` | Frame 1 of the script is the first present of attract, so one script fits both a paced and an unpaced boot. |
@@ -474,6 +487,7 @@ gives it Game Mode's CPU and GPU priority while it is in front.
 | `DCUSA_LAUNCHER_SHOT=<file>` | The launcher keeps writing its latest frame there (every 20 frames): a PNG on Mac and iOS, a BMP with SDL. |
 | `DCUSA_LAUNCHER_SCREEN=options\|controls` | The launcher opens on that list. |
 | `DCUSA_LAUNCHER_PROMPTS=ps\|xbox\|nintendo\|keys\|touch` | The launcher's button prompts for that pad, whatever is connected (`touch`: tappable SELECT / BACK and taller rows; iOS shows them by itself until a controller or key is used). |
+| `DCUSA_FFB_LOG=1` | Log each force the game sends (-15 .. 15) and unknown commands. |
 | `DCUSA_TOUCH_TRACE=1` | iOS: log the touch controls (shown / hidden, the buttons pressed, the view chosen). |
 | `DCUSA_LAUNCHER_START=1` | The launcher presses START by itself after a second (the hand-over to the game, unattended). |
 | `DCUSA_STATS=1` | Draw, texture and frame-time reports at presents 1, 30 and every `DCUSA_EVERY`; also host API logging (Vulkan: passes, barriers and resolves per frame, every 1000 frames). |

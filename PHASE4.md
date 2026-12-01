@@ -284,8 +284,15 @@ it, the loop keeps spinning, which is the Phase 2 stop.
 brake, view, gear, start, test, service, coin. No pad still returns
 `ERROR_DEVICE_NOT_CONNECTED` from XInput, so the current init path stays valid.
 Force feedback is computed by `soc::ForceFeedbackImpl` and was sent to a
-parallel-port motor. The snapshot records the request. Core Haptics and wheel
-motors are Phase 7 and Phase 8.
+parallel-port motor through the helper `InpWrapper.exe`. The host stands in
+for that helper (`src/recomp/win32.cpp`): when the game asks to start it, the
+object's helper window (`[[0x15FF1E8]+4]`, 2017 `[[0x15EC5D0]+4]`) is set to
+the host's, and the game's `SendMessageTimeoutA` commands (`WM_COPYDATA`,
+`dwData` 0x20, one byte: 0 off, 0x01-0x0F one way, 0x11-0x1F the other) become
+`ffb_force()`, which each pad source turns into rumble (`RumbleMix`; Core
+Haptics on Mac and iOS, SDL elsewhere; daytona-shim NOTES.md section 6 has
+the protocol). A scripted Daytona race sends about 1,900 changes in a few
+minutes, forces up to 14 of 15.
 
 Autoplay (`AutoPlaySetting.ini`, or a scripted snapshot) is what Phase 5 drives.
 The handler has to accept that source as well as a live pad.

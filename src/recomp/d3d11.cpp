@@ -2543,7 +2543,7 @@ void present(Cpu& c) {
         return v != nullptr && std::strcmp(v, "attract") == 0;
     }();
     update_game_status(race_timer(c.mem));
-    if (!from_attract || g_boot_state >= 8) sample_pad();  // the controls for the frame the game builds next
+    if (!from_attract || g_boot_state >= 8) sample_pad(c.mem);  // the controls for the frame the game builds next
     if (gpu::enabled()) {
         static int presents_count = 0;
         ++presents_count;

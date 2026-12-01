@@ -72,7 +72,15 @@ agreed to this).
    reports a virtual controller): the launcher's OPTIONS by taps, value
    arrows, slider drag and list drag; in the game START, menus by gas, a
    Quick Race at Daytona driven by touch (gas, steering both ways), view 3 to
-   4, brake and both shifts in the trace. Not yet on a device.
+   4, brake and both shifts in the trace. Installed on the iPhone 18 Pro Max
+   (b83f8b1).
+   Haptics (the user's request): controllers rumble from the game's force
+   feedback (the host is the `InpWrapper.exe` helper, `win32.cpp`; Core
+   Haptics `platform/macos/haptic_motor`, SDL rumble); on an iPhone each touch
+   control press is a tap and touch play gets the rumble on the phone.
+   Settings "Vibration", `DCUSA_RUMBLE`. Checked: 2019 race forces in the log
+   (helper registered, about 1,900 changes, no stop) and 2017 (4,735, no
+   stop). Installed on the iPhone; not yet felt on a pad or the phone.
    1. **More pictures a second (goal: a steady 60 on the iPhone).** Races
       run at 60 ticks with frame skip, drawing about 44 pictures a second
       (`DCUSA_SKIP_LOG` averages over ticks 16,500 to 21,500 of the scripted

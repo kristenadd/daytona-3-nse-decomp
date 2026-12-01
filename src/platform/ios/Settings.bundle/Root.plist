@@ -25,8 +25,14 @@
             <key>Values</key><array><string>auto</string><string>off</string><string>always</string></array>
         </dict>
         <dict>
+            <key>Type</key><string>PSToggleSwitchSpecifier</string>
+            <key>Title</key><string>Vibration</string>
+            <key>Key</key><string>vibration</string>
+            <key>DefaultValue</key><true/>
+        </dict>
+        <dict>
             <key>Type</key><string>PSGroupSpecifier</string>
-            <key>FooterText</key><string>Title boot screen: the attract title with a progress bar while the game boots, in place of the Data Loading and network check screens. Show frame rate: pictures per second and the build, lower left. Touch controls: on-screen steering, pedals, gears, view and START; Automatic shows them while no game controller is connected.</string>
+            <key>FooterText</key><string>Title boot screen: the attract title with a progress bar while the game boots, in place of the Data Loading and network check screens. Show frame rate: pictures per second and the build, lower left. Touch controls: on-screen steering, pedals, gears, view and START; Automatic shows them while no game controller is connected. Vibration: the game's wheel force as controller rumble, and on an iPhone a tap for each touch control and the rumble in touch play.</string>
         </dict>
     </array>
     <key>StringsTable</key><string>Root</string>

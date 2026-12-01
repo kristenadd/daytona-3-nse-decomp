@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cctype>
 #include <cstring>
 #include <ctime>
 #include <deque>
@@ -1314,13 +1315,64 @@ void WSAStartup(Cpu& c) {
     ret_stdcall(c, 0, 8);
 }
 
+// Force feedback. On the cabinet 0x5283E0 starts InpWrapper.exe, a helper
+// that registers its window with the game (WM_COPYDATA 3: the handler stores
+// it at the ForceFeedbackImpl's +4) and then receives one byte per command by
+// SendMessageTimeoutA (WM_COPYDATA, dwData 0x20, sent by 0x528DE0; 2017
+// 0x529570): 0 off, 0x01-0x0F a force of 1-15 one way, 0x11-0x1F the other
+// (daytona-shim NOTES.md section 6). The host is that helper: once the game
+// has asked for it, the object gets this window handle and the bytes become
+// ffb_force(), which the pad source turns into rumble.
+constexpr std::uint32_t kFfbHelperWindow = 0x2002u;
+bool ffb_helper_wanted = false;
+float ffb_value = 0.0f;  // -1 .. +1, the game thread's
+
+void register_ffb_helper(std::uint8_t* mem) {
+    if (!ffb_helper_wanted) return;
+    const std::uint32_t at = game_addresses().ffb_object;
+    const std::uint32_t object = ld32(mem, at);
+    if (object == 0 || ld32(mem, object + 4u) == kFfbHelperWindow) return;
+    if (ld32(mem, object + 4u) != 0) return;  // some other window: leave it
+    st32(mem, object + 4u, kFfbHelperWindow);
+    std::fprintf(stderr, "force feedback: helper registered (object %08X)\n", object);
+}
+
+// SendMessageTimeoutA. Only the force-feedback commands come here.
+void SendMessageTimeoutA(Cpu& c) {
+    const std::uint32_t hwnd = arg(c, 0), msg = arg(c, 1), cds = arg(c, 3), result = arg(c, 6);
+    if (hwnd != kFfbHelperWindow || msg != 0x4Au)
+        fail_closed(Unported::Import, hwnd, "SendMessageTimeoutA to a window other than the force-feedback helper");
+    if (cds != 0 && ld32(c.mem, cds) == 0x20u && ld32(c.mem, cds + 4u) >= 1u) {
+        const std::uint32_t data = ld32(c.mem, cds + 8u);
+        const unsigned b = data != 0 ? c.mem[data] : 0u;
+        const int n = static_cast<int>(b & 0x0Fu);
+        const int v = (b & 0xF0u) == 0x00u ? n : (b & 0xF0u) == 0x10u ? -n : 0;
+        if ((b & 0xE0u) != 0 && std::getenv("DCUSA_FFB_LOG") != nullptr)
+            std::fprintf(stderr, "force feedback: unknown command %02X\n", b);
+        if (std::getenv("DCUSA_FFB_LOG") != nullptr && static_cast<float>(v) / 15.0f != ffb_value)
+            std::fprintf(stderr, "force feedback: %d\n", v);
+        ffb_value = static_cast<float>(v) / 15.0f;
+    }
+    if (result != 0) st32(c.mem, result, 1);  // "done" (2 would send it again)
+    ret_stdcall(c, 1, 28);
+}
+
+// ReplyMessage: no message here is sent across threads.
+void ReplyMessage(Cpu& c) { ret_stdcall(c, 0, 4); }
+
 // CreateProcessA. After boot, 0x5283E0 starts c:\\sega\\shell\\InpWrapper.exe, the
 // parallel-port helper for the cabinet's force-feedback motor, and skips it when
-// the call fails. No process is ever started here: FALSE, ERROR_FILE_NOT_FOUND.
+// the call fails. No process is ever started here: FALSE, ERROR_FILE_NOT_FOUND;
+// for the helper the host takes its place (above).
 void CreateProcessA(Cpu& c) {
+    const std::string app = arg(c, 0) ? guest_ascii(c.mem, arg(c, 0), false) : std::string();
+    std::string lower = app;
+    for (char& ch : lower) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    const bool helper = lower.size() >= 14 && lower.compare(lower.size() - 14, 14, "inpwrapper.exe") == 0;
+    const char* ffb = std::getenv("DCUSA_FFB");  // 0: no force feedback (the game's start fails as before)
+    if (helper && !(ffb != nullptr && *ffb == '0')) ffb_helper_wanted = true;
     if (std::getenv("DCUSA_STATS") != nullptr)
-        std::fprintf(stderr, "CreateProcessA %s (not started)\n",
-                     arg(c, 0) ? guest_ascii(c.mem, arg(c, 0), false).c_str() : "(null)");
+        std::fprintf(stderr, "CreateProcessA %s (not started)\n", app.empty() ? "(null)" : app.c_str());
     set_error(c, 2);
     ret_stdcall(c, 0, 40);
 }
@@ -2882,6 +2934,8 @@ constexpr Handler kHandlers[] = {
     {"WS2_32.dll!#116", WSACleanup},
     {"WS2_32.dll!#3", ws_closesocket},
     {"KERNEL32.dll!CreateProcessA", CreateProcessA},
+    {"USER32.dll!SendMessageTimeoutA", SendMessageTimeoutA},
+    {"USER32.dll!ReplyMessage", ReplyMessage},
     {"WS2_32.dll!#23", ws_socket},
     {"WS2_32.dll!#11", ws_inet_addr},
     {"WS2_32.dll!#9", ws_htons},
@@ -2974,9 +3028,14 @@ PadSource* pad_source = nullptr;
 
 void set_pad_source(PadSource* source) { pad_source = source; }
 
-void sample_pad() {
-    if (pad_source != nullptr) pad_snapshot = pad_source->sample();
+void sample_pad(std::uint8_t* mem) {
+    if (mem != nullptr) register_ffb_helper(mem);
+    if (pad_source == nullptr) return;
+    pad_snapshot = pad_source->sample();
+    pad_source->force_feedback(ffb_value);
 }
+
+float ffb_force() { return ffb_value; }
 
 // SHELL_MSG_SETCREDIT (0x2D) carries the credit count itself. The game spends
 // credits on its own, so a coin is the count it holds now (2019 0x15278F8 + 7, 0xFF

@@ -3,7 +3,11 @@
 #import <Foundation/Foundation.h>
 #import <GameController/GameController.h>
 
+#include <cmath>
 #include <cstdio>
+#include <memory>
+
+#include "platform/macos/haptic_motor.hpp"
 
 #include "recomp/overlay.hpp"
 #include "runtime/pad_mapping.hpp"
@@ -19,6 +23,35 @@ public:
         if (@available(macOS 11.3, *)) GCController.shouldMonitorBackgroundEvents = YES;
     }
 
+    // The game's wheel force as rumble (RumbleMix): the large motor (left
+    // handle) shakes with the force's changes, the small one (right handle)
+    // carries a little of the steady pull. A pad without separate handles gets
+    // the stronger of the two on its one locality.
+    void force_feedback(float torque) override {
+        float low = 0, high = 0;
+        mix_.update(torque, low, high);
+        if (rumble_gain() <= 0.0f) return;
+        if (!motors_ready_) {
+            motors_ready_ = true;
+            GCController* c = last_;
+            if (c == nil) return;
+            low_ = std::make_unique<HapticMotor>(c, "LeftHandle", 0.2f);
+            high_ = std::make_unique<HapticMotor>(c, "RightHandle", 0.7f);
+            if (!low_->usable() || !high_->usable()) {
+                low_ = std::make_unique<HapticMotor>(c, "Default", 0.4f);
+                high_.reset();
+                if (!low_->usable()) low_.reset();
+            }
+            std::fprintf(stderr, "pad: rumble %s\n", high_ ? "on both handles" : low_ ? "on one motor" : "not available");
+        }
+        if (high_) {
+            low_->set(low);
+            high_->set(high);
+        } else if (low_) {
+            low_->set(std::fmax(low, high));
+        }
+    }
+
     GamepadState read() override {
         @autoreleasepool {
             // Connection notices and element updates are delivered on the main
@@ -29,6 +62,9 @@ public:
                 if (c.extendedGamepad != nil && (chosen == nil || c == GCController.current)) chosen = c;
             if (chosen != last_) {
                 last_ = chosen;
+                low_.reset();
+                high_.reset();
+                motors_ready_ = false;
                 if (chosen != nil) {
                     const char* vendor = chosen.vendorName.UTF8String;
                     const char* category = chosen.productCategory.UTF8String;
@@ -91,6 +127,9 @@ public:
 private:
     GCController* __strong last_ = nil;
     bool r3_ = false;
+    RumbleMix mix_;
+    std::unique_ptr<HapticMotor> low_, high_;
+    bool motors_ready_ = false;
 };
 
 }  // namespace

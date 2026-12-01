@@ -574,6 +574,9 @@ int launcher_key(UIKey* key) {
 
 @implementation DCAppDelegate
 - (BOOL)application:(UIApplication*)application didFinishLaunchingWithOptions:(NSDictionary*)options {
+    // Settings "Vibration" off: no controller rumble, no phone haptics (DCUSA_RUMBLE=0).
+    NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+    if ([defaults objectForKey:@"vibration"] != nil && ![defaults boolForKey:@"vibration"]) setenv("DCUSA_RUMBLE", "0", 0);
 #if !TARGET_OS_VISION
     application.idleTimerDisabled = YES;  // a game the player drives with a pad
 #endif

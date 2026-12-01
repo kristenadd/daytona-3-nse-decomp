@@ -3,12 +3,29 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <mutex>
 #include <sstream>
 #include <vector>
 
 namespace dcusa {
+
+float rumble_gain() {
+    static const float gain = [] {
+        const char* v = std::getenv("DCUSA_RUMBLE");
+        return v != nullptr && *v != 0 ? std::clamp(static_cast<float>(std::atof(v)) / 100.0f, 0.0f, 2.0f) : 1.0f;
+    }();
+    return gain;
+}
+
+void RumbleMix::update(float force, float& low, float& high) {
+    shake = std::max(shake * 0.92f, std::fabs(force - last) * 2.0f);
+    last = force;
+    const float gain = rumble_gain();
+    low = std::clamp(shake * gain, 0.0f, 1.0f);
+    high = std::clamp(std::fabs(force) * 0.2f * gain, 0.0f, 1.0f);
+}
 
 float apply_dead_zone(float value, float dead_zone) {
     if (!(value == value)) return 0.0f;  // NaN

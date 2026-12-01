@@ -16,6 +16,8 @@
 //
 // The touches are added to the controller's snapshot each tick (TouchPad), so
 // the game sees the cabinet's controls whatever the controller layout is.
+// Each press is felt as a tap, and in touch play the game's wheel force (its
+// rumble) plays on the phone (iPhone only; Settings "Vibration" / DCUSA_RUMBLE).
 // Settings app "Touch controls" (touch_controls: auto / off / always) or
 // DCUSA_TOUCH=0 / 1 / 2 (off, without a controller, always).
 #include <memory>

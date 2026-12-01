@@ -30,7 +30,11 @@ const dcusa::PadSnapshot& current_pad();
 // Where sample_pad() reads the controls from (nullptr: the snapshot stays as set).
 void set_pad_source(dcusa::PadSource* source);
 // Once per presented frame: the source's next snapshot becomes current_pad().
-void sample_pad();
+// Also registers the host as the force-feedback helper once the game wants
+// one, and hands the game's force (ffb_force) to the source.
+void sample_pad(std::uint8_t* mem);
+// The force the game last asked of the wheel motor, -1 .. +1 (0 without one).
+float ffb_force();
 // The shell's answer to a coin: SHELL_MSG_SETCREDIT with one more credit.
 void shell_insert_coin(const std::uint8_t* mem);
 

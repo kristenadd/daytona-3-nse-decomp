@@ -284,10 +284,26 @@ public:
         return state;
     }
 
+    // The game's wheel force as rumble (RumbleMix: shake on the low motor, a
+    // little steady pull on the high one). Each call holds the motors 100 ms,
+    // so they stop by themselves if the game stops asking.
+    void force_feedback(float torque) override {
+        float low = 0, high = 0;
+        mix_.update(torque, low, high);
+        if (pad_ == nullptr || rumble_gain() <= 0.0f) return;
+        const auto lo = static_cast<Uint16>(low * 65535.0f), hi = static_cast<Uint16>(high * 65535.0f);
+        if (lo == sent_low_ && hi == sent_high_ && (lo | hi) == 0) return;
+        sent_low_ = lo;
+        sent_high_ = hi;
+        SDL_RumbleGamepad(pad_, lo, hi, 100);
+    }
+
 private:
     SDL_Gamepad* pad_ = nullptr;
     bool r3_ = false;
     std::chrono::steady_clock::time_point last_look_{};
+    RumbleMix mix_;
+    Uint16 sent_low_ = 0, sent_high_ = 0;
 };
 
 // ---- the sound ----

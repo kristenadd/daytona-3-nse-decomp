@@ -338,12 +338,14 @@ if(dcusa_editions)
         dcusa_warnings(dcrun)
     elseif(NOT DCUSA_IOS)
         add_executable(dcrun tools/dcrun/main.cpp src/platform/macos/gamecontroller_pad.mm
-                             src/platform/macos/game_window.mm src/platform/macos/core_audio_output.mm
+                             src/platform/macos/haptic_motor.mm src/platform/macos/game_window.mm src/platform/macos/core_audio_output.mm
                              src/platform/launcher/launcher_metal.mm src/platform/edition_choice.cpp)
-        set_source_files_properties(src/platform/macos/gamecontroller_pad.mm src/platform/macos/game_window.mm
+        set_source_files_properties(src/platform/macos/gamecontroller_pad.mm src/platform/macos/haptic_motor.mm
+                                    src/platform/macos/game_window.mm
                                     src/platform/macos/core_audio_output.mm src/platform/launcher/launcher_metal.mm
                                     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
         target_link_libraries(dcrun PRIVATE dcusa_generated dcusa_system dcusa_launcher "-framework GameController"
+                                            "-framework CoreHaptics"
                                             "-framework AppKit" "-framework QuartzCore" "-framework AudioToolbox"
                                             "-framework Metal")
         dcusa_warnings(dcrun)
@@ -352,11 +354,11 @@ if(dcusa_editions)
         # a device build needs a development team (DCUSA_IOS_TEAM) and the
         # extended virtual addressing entitlement (the 4 GB guest space).
         add_executable(DaytonaUSA MACOSX_BUNDLE src/platform/ios/ios_app.mm src/platform/ios/touch_controls.mm
-                                                src/platform/macos/gamecontroller_pad.mm
+                                                src/platform/macos/gamecontroller_pad.mm src/platform/macos/haptic_motor.mm
                                                 src/platform/macos/core_audio_output.mm
                                                 src/platform/launcher/launcher_metal.mm src/platform/edition_choice.cpp)
         set_source_files_properties(src/platform/ios/ios_app.mm src/platform/ios/touch_controls.mm
-                                    src/platform/macos/gamecontroller_pad.mm
+                                    src/platform/macos/gamecontroller_pad.mm src/platform/macos/haptic_motor.mm
                                     src/platform/macos/core_audio_output.mm src/platform/launcher/launcher_metal.mm
                                     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
         set(DCUSA_IOS_BUNDLE_ID "local.dcusa.DaytonaUSA" CACHE STRING "bundle identifier of the iOS app")
@@ -486,6 +488,7 @@ if(dcusa_editions)
             COMMENT "Compiling the launch screen, copying Settings.bundle")
         endif()
         target_link_libraries(DaytonaUSA PRIVATE dcusa_generated dcusa_system dcusa_launcher "-framework UIKit" "-framework GameController"
+                                                 "-framework CoreHaptics"
                                                  "-framework QuartzCore" "-framework AudioToolbox" "-framework AVFoundation"
                                                  "-framework Metal" "-framework Foundation")
         if(CMAKE_GENERATOR STREQUAL "Xcode" AND NOT CMAKE_OSX_SYSROOT MATCHES "[Ss]imulator")

@@ -90,6 +90,20 @@ void set_pad_bindings(const PadBindings& b);
 PadSnapshot map_gamepad(const GamepadState& pad);
 PadSnapshot map_gamepad(const GamepadState& pad, const PadBindings& b);
 
+// ---- rumble ----
+
+// The game's wheel force (-1 .. +1, ffb_force) as a pad's two motors, as
+// daytona-shim does: the force is mostly a steady pull in corners, with fast
+// alternations for grass, kerbs, scraping and hits. The alternations drive the
+// large (low) motor, a little of the steady pull the small (high) one. Call
+// once a tick; levels 0 .. 1, scaled by rumble_gain().
+struct RumbleMix {
+    float last = 0.0f, shake = 0.0f;
+    void update(float force, float& low, float& high);
+};
+// DCUSA_RUMBLE=<percent> (default 100; 0 turns vibration off).
+float rumble_gain();
+
 // A controller read as a GamepadState; the launcher reads it raw, the game
 // through map_gamepad.
 class GamepadSource : public PadSource {

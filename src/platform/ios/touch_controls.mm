@@ -20,7 +20,9 @@
 #include <initializer_list>
 #include <vector>
 
+#include "platform/macos/haptic_motor.hpp"
 #include "recomp/d3d11.hpp"
+#include "runtime/pad_mapping.hpp"
 
 namespace dcusa::touch {
 namespace {
@@ -112,8 +114,22 @@ public:
         return p;
     }
 
+    // The game's wheel force: on the controller when there is one, else (touch
+    // play) on the phone's Taptic Engine, the shake and a little of the pull.
     void force_feedback(float torque) override {
         if (controller_ != nullptr) controller_->force_feedback(torque);
+        float low = 0, high = 0;
+        mix_.update(torque, low, high);
+        if (!active() || g_controller.load(std::memory_order_relaxed) || rumble_gain() <= 0.0f) {
+            if (phone_) phone_->set(0);
+            return;
+        }
+        if (!phone_ && !phone_tried_) {
+            phone_tried_ = true;
+            if (device_has_haptics()) phone_ = std::make_unique<HapticMotor>(nullptr, "Default", 0.5f);
+            if (trace()) std::fprintf(stderr, "touch: phone haptics %s\n", phone_ ? "on" : "not available");
+        }
+        if (phone_) phone_->set(std::max(low, high * 0.5f));
     }
 
 private:
@@ -122,6 +138,9 @@ private:
     bool view_held_ = false;
     float steer_ = 0;
     int steer_ms_ = 100;
+    RumbleMix mix_;
+    std::unique_ptr<HapticMotor> phone_;
+    bool phone_tried_ = false;
 };
 
 // ---- art ----
@@ -275,6 +294,12 @@ using namespace dcusa::touch;
     CADisplayLink* _link;
     float _base;      // the controls' opacity (fades with the race clock)
     BOOL _shown;
+    // A tap felt as each control is pressed (not on iPad, which has no Taptic Engine).
+#if !TARGET_OS_VISION
+    UIImpactFeedbackGenerator* _light;
+    UIImpactFeedbackGenerator* _medium;
+#endif
+    std::uint32_t _felt;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -370,6 +395,14 @@ using namespace dcusa::touch;
             _fingers.clear();
             g_pressed.store(0, std::memory_order_relaxed);
         }
+#if !TARGET_OS_VISION
+        if (show && dcusa::rumble_gain() > 0.0f && _light == nil) {
+            _light = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+            _medium = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+            [_light prepare];
+            [_medium prepare];
+        }
+#endif
         if (trace()) std::fprintf(stderr, "touch: controls %s\n", show ? "shown" : "hidden");
     }
     if (!show) return;
@@ -406,6 +439,17 @@ using namespace dcusa::touch;
         }
     if (trace() && bits != g_pressed.load(std::memory_order_relaxed)) std::fprintf(stderr, "touch: pressed %02x\n", bits);
     g_pressed.store(bits, std::memory_order_relaxed);
+    // A light tap for the steering and pedals, a firmer one for the buttons.
+    const std::uint32_t fresh = bits & ~_felt;
+    _felt = bits;
+#if !TARGET_OS_VISION
+    if (fresh != 0 && _light != nil) {
+        constexpr std::uint32_t kButtons = (1u << View) | (1u << ShiftDown) | (1u << ShiftUp) | (1u << Start);
+        UIImpactFeedbackGenerator* g = (fresh & kButtons) != 0 ? _medium : _light;
+        [g impactOccurred];
+        [g prepare];
+    }
+#endif
     [self refresh];
 }
 
