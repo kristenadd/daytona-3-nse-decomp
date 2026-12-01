@@ -128,8 +128,10 @@ BACK; drag to scroll a list; swipe sideways on the title for the edition);
 
 Without a controller, on-screen controls are laid over the game
 (`src/platform/ios/touch_controls.mm`, the OutRun 2 port's look and layout):
-on the left the steering arrows (a finger anywhere in the lower left steers;
-full lock while held, eased in over 100 ms) and the view change (views 1 to 4
+on the left the steering arrows (a finger anywhere in the lower left steers,
+by how far it is from the middle between the arrows: a little near the
+middle, more further out, full lock halfway across an arrow's outer half;
+pressing far out is a hard turn at once) and the view change (views 1 to 4
 in turn, starting after the game's DEFAULT CAMERA); on the right the gas
 (tall) and brake (wide) pedals, gear down / up above the brake, and START
 top right. Opaque in menus, they fade to translucent while the race clock
@@ -443,7 +445,8 @@ gives it Game Mode's CPU and GPU priority while it is in front.
 | `DCUSA_TOUCH=0\|1\|2` | iPhone / iPad touch controls: 0 off, 1 while no controller is connected, 2 always (the Simulator always reports a virtual controller, so test there with 2). Default: the Settings app's "Touch controls" (Automatic, as 1). |
 | `DCUSA_RUMBLE=<percent>` | Strength of the rumble from the game's force feedback (controllers; on an iPhone also the touch controls' taps and the phone's rumble in touch play). Default 100; 0 turns it off. |
 | `DCUSA_FFB=0` | Do not stand in for the force-feedback helper: the game gets no helper and sends no forces (no rumble). |
-| `DCUSA_TOUCH_STEER_MS=<ms>` | Touch steering: time from centre to full lock while an arrow is held (default 100; back to centre twice as fast; 0: at once). |
+| `DCUSA_TOUCH_STEER=position\|full` | Touch steering: by the finger's distance from the middle of the arrows (default), or full lock while an arrow is held (the first version). |
+| `DCUSA_TOUCH_STEER_MS=<ms>` | Touch steering: the fastest it may go from centre to full lock (back to centre twice as fast). Default 0 (at once) by position, 100 with `full`. |
 | `DCUSA_PAD_SCRIPT=<file>` | Play a pad script instead of a controller (`src/runtime/pad_script.hpp`; on iOS a file in Documents). Its frames count presents. |
 | `DCUSA_PAD_SCRIPT_FROM=attract` | Frame 1 of the script is the first present of attract, so one script fits both a paced and an unpaced boot. |
 | `DCUSA_AUDIO=0` | No speakers (silent output, paced in real time). |

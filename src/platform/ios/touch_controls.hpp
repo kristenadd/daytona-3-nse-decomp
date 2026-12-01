@@ -4,7 +4,8 @@
 // view laid over the game's Metal layer (so the game's frames are untouched),
 // inside the safe area.
 //
-//   left:   steering arrows (left / right, full lock while held, eased in) and
+//   left:   steering arrows (by the finger's distance from their middle:
+//           small near it, full lock halfway across an arrow's outer half) and
 //           the view change (bottom left: views 1, 2, 3, 4 in turn)
 //   right:  gas (tall pedal) and brake (wide pedal), gear down / up above the
 //           brake, START (top right)

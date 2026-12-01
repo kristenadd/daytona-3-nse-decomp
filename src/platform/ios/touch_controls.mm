@@ -35,6 +35,16 @@ constexpr float kFadeSeconds = 0.5f;
 
 // Shared between the view (main thread) and the pad (game thread).
 std::atomic<std::uint32_t> g_pressed{0};      // bit per Id
+std::atomic<float> g_steer{0.0f};             // position steering, -1 .. +1
+
+// DCUSA_TOUCH_STEER=full: the old steering (an arrow is full lock, eased in).
+bool steer_by_position() {
+    static const bool on = [] {
+        const char* v = std::getenv("DCUSA_TOUCH_STEER");
+        return !(v != nullptr && std::strcmp(v, "full") == 0);
+    }();
+    return on;
+}
 std::atomic<bool> g_controller{false};        // the game's controller is connected
 
 bool trace() {
@@ -74,6 +84,7 @@ public:
     TouchPad(std::unique_ptr<PadSource> controller, int default_view)
         : controller_(std::move(controller)), view_(std::clamp(default_view, 1, 4)) {
         // DCUSA_TOUCH_STEER_MS: time from centre to full lock (0: at once).
+        steer_ms_ = steer_by_position() ? 0 : 100;
         if (const char* v = std::getenv("DCUSA_TOUCH_STEER_MS")) steer_ms_ = std::max(0, std::atoi(v));
     }
 
@@ -89,9 +100,15 @@ public:
         }
         const std::uint32_t b = g_pressed.load(std::memory_order_relaxed);
         const auto on = [b](Id id) { return (b >> id) & 1u; };
-        // Steering: full lock while an arrow is held, eased in (and back out
-        // twice as fast) so a tap is a nudge.
-        const float target = on(SteerL) && !on(SteerR) ? -1.0f : on(SteerR) && !on(SteerL) ? 1.0f : 0.0f;
+        // Steering: by the finger's distance from the middle of the arrows
+        // (the view sets g_steer), or with DCUSA_TOUCH_STEER=full full lock
+        // while an arrow is held. DCUSA_TOUCH_STEER_MS limits how fast it may
+        // move (back to centre twice as fast): 0 (the default by position) is
+        // at once, 100 the default for full.
+        const float target = steer_by_position() ? g_steer.load(std::memory_order_relaxed)
+                             : on(SteerL) && !on(SteerR) ? -1.0f
+                             : on(SteerR) && !on(SteerL) ? 1.0f
+                                                         : 0.0f;
         const float step = steer_ms_ == 0 ? 2.0f : (1000.0f / 60.0f) / static_cast<float>(steer_ms_);
         const bool back = target == 0.0f || target * steer_ < 0.0f;
         const float s = back ? 2.0f * step : step;
@@ -431,8 +448,26 @@ using namespace dcusa::touch;
 // The pressed set from the fingers down.
 - (void)update {
     std::uint32_t bits = 0;
+    // Steering by position: the latest finger on the steering, by its distance
+    // from the middle of the arrows. A small dead zone in the middle; full lock
+    // halfway across the outer half of an arrow; a gentle curve between, so
+    // small corrections are fine and far out is a hard turn at once.
+    float steer = 0.0f;
+    for (const Finger& f : _fingers)
+        if (f.target == Target::Steer) {
+            constexpr float kDead = 0.012f;
+            const float full = (_w[SteerR].cx - _steer_split) + _w[SteerR].w * 0.25f;
+            const float d = f.x - _steer_split;
+            const float t = std::clamp((std::fabs(d) - kDead) / (full - kDead), 0.0f, 1.0f);
+            steer = std::copysign(std::pow(t, 1.5f), d);
+        }
+    if (trace() && std::fabs(steer - g_steer.load(std::memory_order_relaxed)) >= 0.05f)
+        std::fprintf(stderr, "touch: steer %.2f\n", steer);
+    g_steer.store(steer, std::memory_order_relaxed);
     for (const Finger& f : _fingers) switch (f.target) {
-            case Target::Steer: bits |= 1u << (f.x < _steer_split ? SteerL : SteerR); break;
+            case Target::Steer:
+                if (!steer_by_position() || steer != 0.0f) bits |= 1u << (f.x < _steer_split ? SteerL : SteerR);
+                break;
             case Target::Pedals: bits |= 1u << (f.x >= _pedal_split ? Gas : Brake); break;
             case Target::Button: bits |= 1u << f.button; break;
             default: break;
