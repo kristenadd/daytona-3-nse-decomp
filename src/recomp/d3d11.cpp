@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -43,6 +44,15 @@ namespace dcusa::recomp {
 
 std::vector<std::uint8_t> g_frame;
 dcusa::Presenter* g_presenter = nullptr;
+
+namespace {
+// game_status(): written at each present, read by the platform's thread.
+std::atomic<bool> g_status_playing{false}, g_status_racing{false};
+}  // namespace
+
+GameStatus game_status() {
+    return {g_status_playing.load(std::memory_order_relaxed), g_status_racing.load(std::memory_order_relaxed)};
+}
 
 audio::DsMixer& sound_mixer() {
     static audio::DsMixer mixer;
@@ -2127,6 +2137,17 @@ std::uint32_t race_timer(const std::uint8_t* mem) {
     const std::uint32_t kRaceTimer = game_addresses().race_timer;
     return g_image_lo <= kRaceTimer && kRaceTimer + 4u <= g_image_hi ? ld32(mem, kRaceTimer) : 0u;
 }
+void update_game_status(std::uint32_t timer) {
+    // The boot screen holds 110 presents after state 8 (boot_screen_shown).
+    static int after_boot = 0;
+    static std::uint32_t last_timer = 0;
+    static int since_tick = 1000;
+    if (g_boot_state >= 8 && after_boot < 1000) ++after_boot;
+    since_tick = timer != last_timer ? 0 : std::min(since_tick + 1, 1000);
+    last_timer = timer;
+    g_status_playing.store(after_boot > 110, std::memory_order_relaxed);
+    g_status_racing.store(since_tick < 30, std::memory_order_relaxed);
+}
 double g_tick_cpu_start = 0;
 double thread_cpu_ms() {
     timespec t{};
@@ -2521,6 +2542,7 @@ void present(Cpu& c) {
         const char* v = std::getenv("DCUSA_PAD_SCRIPT_FROM");
         return v != nullptr && std::strcmp(v, "attract") == 0;
     }();
+    update_game_status(race_timer(c.mem));
     if (!from_attract || g_boot_state >= 8) sample_pad();  // the controls for the frame the game builds next
     if (gpu::enabled()) {
         static int presents_count = 0;

@@ -62,8 +62,17 @@ agreed to this).
 
 8. **iOS and iPadOS.** **Verified in the Simulator and on an iPhone 15 Pro
    Max** (see below). Still to do, in this order:
-   A game controller is required; touch controls are not wanted (the user's
-   decision).
+   Touch controls (the user's request, 2026-11-30, after the OutRun 2 port's):
+   the launcher takes taps, drags and swipes; in the game, without a
+   controller, an overlay view (`src/platform/ios/touch_controls.mm`) has the
+   OutRun 2 port's art and layout: steering arrows, gas and brake pedals,
+   gear down / up, view change (views 1-4 in turn) and START, opaque in menus
+   and translucent while the race timer runs (`recomp::game_status`).
+   Checked in the iPad Simulator (`DCUSA_TOUCH=2`, since the Simulator always
+   reports a virtual controller): the launcher's OPTIONS by taps, value
+   arrows, slider drag and list drag; in the game START, menus by gas, a
+   Quick Race at Daytona driven by touch (gas, steering both ways), view 3 to
+   4, brake and both shifts in the trace. Not yet on a device.
    1. **More pictures a second (goal: a steady 60 on the iPhone).** Races
       run at 60 ticks with frame skip, drawing about 44 pictures a second
       (`DCUSA_SKIP_LOG` averages over ticks 16,500 to 21,500 of the scripted

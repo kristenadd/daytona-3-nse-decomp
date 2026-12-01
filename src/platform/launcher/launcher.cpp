@@ -210,7 +210,17 @@ std::vector<Row> control_rows() {
 
 // ---- input ----
 
-enum class Glyphs { Keyboard, Xbox, PlayStation, Nintendo };
+enum class Glyphs { Keyboard, Xbox, PlayStation, Nintendo, Touch };
+
+// What a tap can land on, from the last frame drawn (layout units).
+struct Hit {
+    enum Kind { EditionLeft, EditionRight, Edition, TitleItem, Row, Hint } kind;
+    float x, y, w, h;
+    int index = 0;      // TitleItem: 1..3; Row: the row; Hint: 1 confirm, 0 back
+    float a = 0, b = 0; // Row: the value's left arrow (x), slider bar start / width
+    float c = 0;
+    bool contains(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+};
 
 // ---- sound ----
 
@@ -281,6 +291,14 @@ struct Launcher::State {
     GamepadState prev;
     int repeat_dir = 0;
     float repeat_next = 0;
+    // Touch: what the last frame drew where, and the finger.
+    std::vector<Hit> hits;
+    bool finger = false, dragging = false, slider_drag = false;
+    float finger_x0 = 0, finger_y0 = 0, finger_x = 0, finger_y = 0, finger_scroll = 0;
+    int finger_row = -1;
+    bool manual_scroll = false;  // a drag moved the list: it stays where the finger left it
+    float list_top = 128, list_row_h = 52, list_visible = 10;
+    bool touch() const { return glyphs == Glyphs::Touch; }
     // Press-to-map.
     int capture_row = -1;
     float capture_at = 0;
@@ -520,6 +538,15 @@ struct Launcher::State {
 
     float hint(float x, float y, bool confirm, const char* word) {
         const float w = text_width(hint_font, word);
+        if (glyphs == Glyphs::Touch) {
+            // A button to tap: the word on a slanted pill, as tall as a fingertip.
+            const float pw = w + 56, ph = 50, px = x - pw;
+            para(px, y - ph / 2, pw, ph, 12, confirm ? kYellow : rgb(0xFFFFFF, 0.9f), confirm ? kOrange : rgb(0xC8C8C8, 0.9f));
+            text(hint_font, word, px + 28, y - 13, kBlack, kItalic * 0.5f);
+            hits.push_back({Hit::Hint, px - 8, y - 46, pw + 16, 70, confirm ? 1 : 0});
+            return px - 24;
+        }
+        const float right = x;
         x -= w;
         text(hint_font, word, x, y - 13, kWhite, kItalic * 0.5f);
         x -= 44;
@@ -531,8 +558,10 @@ struct Launcher::State {
                 const float kx = x + 32 - kw;
                 rect(kx, cy - 15, kw, 30, rgb(0xEBEBEB));
                 text(small_font, key, kx + 9, cy - 14, kBlack);
+                hits.push_back({Hit::Hint, kx - 8, y - 36, right - kx + 16, 60, confirm ? 1 : 0});
                 return kx - 34;
             }
+            case Glyphs::Touch: break;
             case Glyphs::Xbox: {
                 fan(cx, cy, 16, confirm ? kGreen : kRed);
                 const char* l = confirm ? "A" : "B";
@@ -555,6 +584,7 @@ struct Launcher::State {
                 }
                 break;
         }
+        hits.push_back({Hit::Hint, x - 8, y - 36, right - x + 16, 60, confirm ? 1 : 0});
         return x - 34;
     }
 
@@ -564,8 +594,9 @@ struct Launcher::State {
         if (screen != Title || can_quit) x = hint(x, y, false, screen == Title ? "EXIT" : "BACK");
         x = hint(x, y, true, "SELECT");
         if (change) {
-            const float w = text_width(hint_font, "CHANGE");
-            text(hint_font, "CHANGE", x - w, y - 13, kWhite, kItalic * 0.5f);
+            const char* word = glyphs == Glyphs::Touch ? "TAP ARROWS TO CHANGE" : "CHANGE";
+            const float w = text_width(hint_font, word);
+            text(hint_font, word, x - w, y - 13, kWhite, kItalic * 0.5f);
             const float ax = x - w - 40;
             triangle({ax, y}, {ax + 12, y - 9}, {ax + 12, y + 9}, kYellow);
             triangle({ax + 30, y}, {ax + 18, y - 9}, {ax + 18, y + 9}, kYellow);
@@ -589,6 +620,11 @@ struct Launcher::State {
         {
             const float w = text_width(heading_font, edition), x = (W - w) / 2 + 6, y = band_y + band_h + 26;
             const float my = y + 25;
+            if (can_switch()) {
+                hits.push_back({Hit::EditionLeft, x - 110, y - 12, 100, 72});
+                hits.push_back({Hit::EditionRight, x + w + 14, y - 12, 100, 72});
+                hits.push_back({Hit::Edition, x - 10, y - 12, w + 24, 72});
+            }
             if (title_sel == 0) {
                 para(x - 70, y - 4, w + 136, 56, 14, kYellow, kOrange);
                 text(heading_font, edition, x, y, kBlack, kItalic);
@@ -608,6 +644,7 @@ struct Launcher::State {
             const float y = 484 + static_cast<float>(i) * 64;
             const float w = text_width(title_font, items[i]);
             const float x = (W - w) / 2;
+            hits.push_back({Hit::TitleItem, x - 70, y - 1, w + 140, 64, i + 1});
             if (title_sel == i + 1) {
                 para(x - 54, y, w + 96, 62, 16, kYellow, kOrange);
                 const bool pulse = i == 0 && !starting && std::fmod(t(), 1.0f) > 0.6f;
@@ -641,10 +678,18 @@ struct Launcher::State {
             const float w = 176, h = w * logo_h / logo_w;
             image(logo, W - 260, 28 + (82 - h) / 2, w, h);
         }
-        const float top = 128, row_h = 52, visible = 10;
-        const float target = std::clamp(static_cast<float>(row_sel) - visible / 2 + 0.5f, 0.0f,
-                                        std::max(0.0f, static_cast<float>(rows.size()) - visible));
-        scroll += (target - scroll) * 0.25f;
+        // Taller rows for a finger.
+        const float top = 128, row_h = touch() ? 64 : 52, visible = touch() ? 8 : 10;
+        list_top = top;
+        list_row_h = row_h;
+        list_visible = visible;
+        const float max_scroll = std::max(0.0f, static_cast<float>(rows.size()) - visible);
+        if (manual_scroll) {
+            scroll = std::clamp(scroll, 0.0f, max_scroll);
+        } else {
+            const float target = std::clamp(static_cast<float>(row_sel) - visible / 2 + 0.5f, 0.0f, max_scroll);
+            scroll += (target - scroll) * 0.25f;
+        }
         set_clip(true, 0, top - 4, W, visible * row_h + 6);
         for (std::size_t i = 0; i < rows.size(); ++i) {
             const float y = top + (static_cast<float>(i) - scroll) * row_h;
@@ -657,6 +702,17 @@ struct Launcher::State {
                 const float lw = text_width(heading_font, r.label);
                 para(x + lw + 30, y + 26, w - lw - 30, 4, 2, kYellow, with_alpha(kYellow, 0));
                 continue;
+            }
+            {
+                // The value's left arrow sits left of the value (as drawn when selected); the
+                // slider's bar as below.
+                const std::string v = r.kind == Row::Toggle || r.kind == Row::Choice ? row_value(r) : "";
+                const float right = x + w - 30;
+                Hit h{Hit::Row, x, y, w + 12, row_h, static_cast<int>(i)};
+                h.a = right - text_width(row_font, v) - 34 - 40;
+                h.b = right - 300 - 90;
+                h.c = 300;
+                if (y >= top - row_h / 2 && y + row_h / 2 <= top + visible * row_h) hits.push_back(h);
             }
             if (sel) para(x, y + 4, w, row_h - 8, 12, kYellow, kOrange);
             else para(x, y + 4, w, row_h - 8, 12, rgb(0x000000, 0.32f), rgb(0x000000, 0.12f));
@@ -699,7 +755,7 @@ struct Launcher::State {
             const int left = 8 - static_cast<int>(t() - capture_at);
             text(small_font,
                  "PRESS THE PAD BUTTON, OR MOVE THE STICK OR TRIGGER, TO USE  (" + std::to_string(std::max(left, 0)) +
-                     ")  ESC CANCELS",
+                     (touch() ? ")  TAP TO CANCEL" : ")  ESC CANCELS"),
                  40, kH - 36, kYellow, kItalic * 0.5f);
             return;
         }
@@ -781,6 +837,7 @@ struct Launcher::State {
         rows = which == Options ? option_rows(opts) : control_rows();
         row_sel = 1;
         scroll = 0;
+        manual_scroll = false;
         note.clear();
         fade_start = t();
     }
@@ -793,6 +850,7 @@ struct Launcher::State {
     }
 
     void move(int dir) {
+        manual_scroll = false;
         int i = row_sel;
         do i = (i + dir + static_cast<int>(rows.size())) % static_cast<int>(rows.size());
         while (rows[static_cast<std::size_t>(i)].kind == Row::Header);
@@ -980,6 +1038,133 @@ struct Launcher::State {
         prev = s;
     }
 
+    // ---- touch ----
+
+    const Hit* hit_at(float x, float y, Hit::Kind only, bool any = false) const {
+        for (const Hit& h : hits)
+            if ((any || h.kind == only) && h.contains(x, y)) return &h;
+        return nullptr;
+    }
+
+    void set_slider(const Hit& h, float x) {
+        const Row& r = rows[static_cast<std::size_t>(h.index)];
+        const int v = std::clamp(static_cast<int>(std::lround((x - h.b) / h.c * 20.0f)) * 5, 0, 100);
+        if (v != opts.volume[r.index]) {
+            opts.volume[r.index] = v;
+            dirty = true;
+            play(Sound::Move);
+        }
+    }
+
+    void on_touch(TouchPhase phase, float x, float y) {
+        if (starting || exiting || result != Result::Running) return;
+        if (phase == TouchPhase::Began) {
+            if (finger) return;  // one finger at a time
+            finger = true;
+            dragging = slider_drag = false;
+            finger_x0 = finger_x = x;
+            finger_y0 = finger_y = y;
+            finger_scroll = scroll;
+            finger_row = -1;
+            if (screen != Title && capture_row < 0)
+                if (const Hit* h = hit_at(x, y, Hit::Row)) {
+                    const Row& r = rows[static_cast<std::size_t>(h->index)];
+                    // A slider moves under the finger once its row is selected.
+                    if (r.kind == Row::Slider && h->index == row_sel && x >= h->b - 20 && x <= h->b + h->c + 20) {
+                        slider_drag = true;
+                        set_slider(*h, x);
+                    }
+                    finger_row = h->index;
+                }
+            return;
+        }
+        if (!finger) return;
+        finger_x = x;
+        finger_y = y;
+        const float dx = x - finger_x0, dy = y - finger_y0;
+        if (phase == TouchPhase::Moved) {
+            if (slider_drag) {
+                for (const Hit& h : hits)
+                    if (h.kind == Hit::Row && h.index == finger_row) set_slider(h, x);
+                return;
+            }
+            if (!dragging && std::hypot(dx, dy) > 24) dragging = true;
+            if (dragging && screen != Title && capture_row < 0) {
+                manual_scroll = true;
+                const float max_scroll = std::max(0.0f, static_cast<float>(rows.size()) - list_visible);
+                scroll = std::clamp(finger_scroll - dy / list_row_h, 0.0f, max_scroll);
+            }
+            return;
+        }
+        finger = false;
+        if (phase == TouchPhase::Cancelled || slider_drag) return;
+        if (capture_row >= 0) {  // a tap cancels press-to-map
+            play(Sound::Cancel);
+            capture_end("", false);
+            return;
+        }
+        if (dragging) {
+            // A sideways swipe on the title changes the edition.
+            if (screen == Title && std::fabs(dx) > 90 && std::fabs(dx) > 2 * std::fabs(dy) && can_switch()) {
+                title_sel = 0;
+                act(dx < 0 ? Action::Right : Action::Left, false);
+            }
+            return;
+        }
+        tap(x, y);
+    }
+
+    void tap(float x, float y) {
+        if (const Hit* h = hit_at(x, y, Hit::Hint)) {
+            if (h->index == 0) act(Action::Back, false);
+            else if (screen != Title || title_sel != 0) act(Action::Confirm, false);
+            else act(Action::Right, false);
+            return;
+        }
+        if (screen == Title) {
+            const Hit* h = hit_at(x, y, Hit::Row, true);
+            if (h == nullptr) return;
+            switch (h->kind) {
+                case Hit::EditionLeft:
+                case Hit::EditionRight:
+                case Hit::Edition:
+                    title_sel = 0;
+                    act(h->kind == Hit::EditionLeft ? Action::Left : Action::Right, false);
+                    break;
+                case Hit::TitleItem:
+                    title_sel = h->index;
+                    act(Action::Confirm, false);
+                    break;
+                default: break;
+            }
+            return;
+        }
+        const Hit* h = hit_at(x, y, Hit::Row);
+        if (h == nullptr) return;
+        const Row& r = rows[static_cast<std::size_t>(h->index)];
+        if (r.kind == Row::Header) return;
+        const bool was = h->index == row_sel;
+        if (!was) play(Sound::Move);
+        row_sel = h->index;
+        manual_scroll = true;  // the list stays under the finger
+        const float mid = h->x + h->w / 2;
+        switch (r.kind) {
+            case Row::Toggle: act(Action::Confirm, false); break;
+            case Row::Slider:
+                if (x >= h->b && x <= h->b + h->c) set_slider(*h, x);
+                else if (x > mid) act(x < h->b ? Action::Left : Action::Right, false);
+                break;
+            case Row::Choice:
+                if (x >= mid) act(x < h->a + 40 ? Action::Left : Action::Right, false);
+                else if (was && r.ctl == Ctl::PadBind) act(Action::Confirm, false);  // press the pad button to use
+                else if (was) act(Action::Right, false);
+                break;
+            case Row::Button:
+            case Row::Done: act(Action::Confirm, false); break;
+            default: break;
+        }
+    }
+
     void advance() {
         if (auto_start && screen == Title && !starting && t() > 1.0f) {
             auto_start = false;
@@ -993,6 +1178,7 @@ struct Launcher::State {
 
     const DrawList& draw() {
         list = {};
+        hits.clear();
         cur_texture = -2;
         clip = false;
         background();
@@ -1051,6 +1237,11 @@ void Launcher::key(Action a) {
 
 void Launcher::pad(const GamepadState& s) { s_->pad(s); }
 
+void Launcher::touch(TouchPhase phase, float x_px, float y_px) {
+    if (!s_->forced_glyphs) s_->glyphs = Glyphs::Touch;
+    s_->on_touch(phase, (x_px - s_->off_x) / s_->scale, (y_px - s_->off_y) / s_->scale);
+}
+
 const DrawList& Launcher::frame() {
     s_->advance();
     return s_->draw();
@@ -1094,7 +1285,13 @@ void Launcher::set_prompts(const char* which) {
     if (which == nullptr) return;
     s_->forced_glyphs = true;
     s_->glyphs = which[0] == 'p' ? Glyphs::PlayStation : which[0] == 'x' ? Glyphs::Xbox
-                 : which[0] == 'n' ? Glyphs::Nintendo : Glyphs::Keyboard;
+                 : which[0] == 'n' ? Glyphs::Nintendo : which[0] == 't' ? Glyphs::Touch : Glyphs::Keyboard;
+}
+
+void Launcher::initial_prompts(const char* which) {
+    if (which == nullptr || s_->forced_glyphs) return;
+    set_prompts(which);
+    s_->forced_glyphs = false;
 }
 
 // ---- the editions ----

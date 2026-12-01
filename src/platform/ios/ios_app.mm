@@ -11,7 +11,9 @@
 // Mac by dcprepare (DCUSA2019.cache, DCUSA2017.cache), the translated shaders
 // (shaders/msl, shaders/src) and the game install folders as found on the PC.
 // The app first shows the launcher (platform/launcher: the edition, START,
-// OPTIONS, CONTROLS), driven by a controller or a hardware keyboard. Settings the game writes go to Documents/container
+// OPTIONS, CONTROLS), driven by a controller, a hardware keyboard or touch;
+// in the game, on-screen controls stand in for a missing controller
+// (touch_controls.hpp). Settings the game writes go to Documents/container
 // (2019) or Documents/container-2017. Shaders cannot be translated on the
 // device (no Python, no processes), so the shaders folder must hold every one
 // the game uses.
@@ -44,6 +46,7 @@
 #include "runtime/pad_mapping.hpp"
 #include "gpu/metal.hpp"
 #include "platform/edition_choice.hpp"
+#include "platform/ios/touch_controls.hpp"
 #include "platform/macos/core_audio_output.hpp"
 #include "platform/macos/gamecontroller_pad.hpp"
 #include "recomp/d3d11.hpp"
@@ -56,6 +59,7 @@
 #include "system/content.hpp"
 #include "system/edition.hpp"
 #include "system/exe_image.hpp"
+#include "system/shell_settings.hpp"
 
 @interface DCMetalView : UIView
 @end
@@ -224,6 +228,15 @@ void* run_game(void*) {
         g.pad = std::move(scripted);
     } else {
         g.pad = dcusa::make_gamecontroller_pad();
+#if !TARGET_OS_VISION
+        // Touch controls without a controller. Their view button starts from the
+        // game's default camera (GameSettings.ini DEFAULT CAMERA, 3).
+        if (dcusa::touch::mode() != dcusa::touch::Mode::Off) {
+            const auto camera = dcusa::shell_setting(install->install_root, writable, "GameSettings", "DEFAULT CAMERA");
+            const int view = camera ? std::atoi(camera->c_str()) : 3;
+            g.pad = dcusa::touch::make_touch_pad(std::move(g.pad), view >= 1 && view <= 4 ? view : 3);
+        }
+#endif
     }
     dcusa::recomp::set_pad_source(g.pad.get());
     dcusa::gpu::set_layer((__bridge void*)g.layer);
@@ -252,7 +265,15 @@ void* run_game(void*) {
     return nullptr;
 }
 
-void start_game_thread() {
+void start_game_thread(UIView* view) {
+#if !TARGET_OS_VISION
+    // The touch controls, over the game; they show themselves without a controller.
+    if (dcusa::touch::mode() != dcusa::touch::Mode::Off && view != nil) {
+        DCTouchControlsView* controls = [[DCTouchControlsView alloc] initWithFrame:view.bounds];
+        controls.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [view addSubview:controls];
+    }
+#endif
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, 64u << 20);
@@ -280,6 +301,8 @@ void start_game_thread() {
     std::unique_ptr<dcusa::AudioOutput> _audio;
     CADisplayLink* _poll;
     BOOL _ticking;
+    // The finger driving the launcher.
+    UITouch* __weak _finger;
     // A hardware keyboard: the key held and when it repeats.
     int _key;
     double _key_next;
@@ -340,7 +363,7 @@ void start_game_thread() {
             g.choice = c;
             break;
         }
-    start_game_thread();
+    start_game_thread(self.view);
 }
 
 // The launcher, drawn into the view's Metal layer each frame until START.
@@ -354,7 +377,7 @@ void start_game_thread() {
     _launcher = std::make_unique<dcusa::launcher::Launcher>();
     if (!_launcher->init(_editions, start, w, h, false)) {  // no quitting an iOS app
         _launcher.reset();
-        start_game_thread();
+        start_game_thread(self.view);
         return;
     }
     _audio = dcusa::make_core_audio_output();
@@ -363,6 +386,10 @@ void start_game_thread() {
     };
     if (_audio && !_audio->start(dcusa::launcher::Launcher::kRate, pull, _launcher.get())) _audio.reset();
     _pad = dcusa::make_gamecontroller_pad();
+    // Prompts for touch until a controller or key is used (no controller yet).
+    if (auto* gamepad = dynamic_cast<dcusa::GamepadSource*>(_pad.get()); gamepad != nullptr && !gamepad->read().connected)
+        _launcher->initial_prompts("touch");
+    self.view.multipleTouchEnabled = NO;
     _key = -1;
     [self becomeFirstResponder];
     _poll = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
@@ -395,6 +422,39 @@ int launcher_key(UIKey* key) {
     return -1;
 }
 }  // namespace
+
+// Touch: the first finger, in the drawable's pixels.
+- (void)fingerTo:(UITouch*)touch phase:(dcusa::launcher::TouchPhase)phase {
+    if (_launcher == nullptr) return;
+    const CGPoint p = [touch locationInView:self.view];
+    const CGSize bounds = self.view.bounds.size;
+    int w = 0, h = 0;
+    _renderer->drawable_size(w, h);
+    if (bounds.width < 1 || bounds.height < 1 || w <= 0 || h <= 0) return;
+    _launcher->touch(phase, static_cast<float>(p.x / bounds.width * w), static_cast<float>(p.y / bounds.height * h));
+}
+
+- (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    if (_launcher == nullptr || _finger != nil) return [super touchesBegan:touches withEvent:event];
+    _finger = touches.anyObject;
+    [self fingerTo:_finger phase:dcusa::launcher::TouchPhase::Began];
+}
+
+- (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    if (_finger != nil && [touches containsObject:_finger]) [self fingerTo:_finger phase:dcusa::launcher::TouchPhase::Moved];
+}
+
+- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    if (_finger == nil || ![touches containsObject:_finger]) return;
+    [self fingerTo:_finger phase:dcusa::launcher::TouchPhase::Ended];
+    _finger = nil;
+}
+
+- (void)touchesCancelled:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+    if (_finger == nil || ![touches containsObject:_finger]) return;
+    [self fingerTo:_finger phase:dcusa::launcher::TouchPhase::Cancelled];
+    _finger = nil;
+}
 
 - (BOOL)canBecomeFirstResponder {
     return YES;
@@ -463,7 +523,7 @@ int launcher_key(UIKey* key) {
     dcusa::launcher::remember_edition(g.documents, choice.edition);
     g.choice = choice;
     std::fprintf(stderr, "ios: edition %s chosen\n", dcusa::edition_info(choice.edition).id.data());
-    start_game_thread();
+    start_game_thread(self.view);
 }
 
 #if !TARGET_OS_VISION

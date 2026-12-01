@@ -351,10 +351,12 @@ if(dcusa_editions)
         # The iPhone / iPad app. Simulator builds are signed ad hoc after linking;
         # a device build needs a development team (DCUSA_IOS_TEAM) and the
         # extended virtual addressing entitlement (the 4 GB guest space).
-        add_executable(DaytonaUSA MACOSX_BUNDLE src/platform/ios/ios_app.mm src/platform/macos/gamecontroller_pad.mm
+        add_executable(DaytonaUSA MACOSX_BUNDLE src/platform/ios/ios_app.mm src/platform/ios/touch_controls.mm
+                                                src/platform/macos/gamecontroller_pad.mm
                                                 src/platform/macos/core_audio_output.mm
                                                 src/platform/launcher/launcher_metal.mm src/platform/edition_choice.cpp)
-        set_source_files_properties(src/platform/ios/ios_app.mm src/platform/macos/gamecontroller_pad.mm
+        set_source_files_properties(src/platform/ios/ios_app.mm src/platform/ios/touch_controls.mm
+                                    src/platform/macos/gamecontroller_pad.mm
                                     src/platform/macos/core_audio_output.mm src/platform/launcher/launcher_metal.mm
                                     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
         set(DCUSA_IOS_BUNDLE_ID "local.dcusa.DaytonaUSA" CACHE STRING "bundle identifier of the iOS app")

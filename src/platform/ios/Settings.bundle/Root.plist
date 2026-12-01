@@ -17,8 +17,16 @@
             <key>DefaultValue</key><false/>
         </dict>
         <dict>
+            <key>Type</key><string>PSMultiValueSpecifier</string>
+            <key>Title</key><string>Touch controls</string>
+            <key>Key</key><string>touch_controls</string>
+            <key>DefaultValue</key><string>auto</string>
+            <key>Titles</key><array><string>Automatic</string><string>Off</string><string>Always</string></array>
+            <key>Values</key><array><string>auto</string><string>off</string><string>always</string></array>
+        </dict>
+        <dict>
             <key>Type</key><string>PSGroupSpecifier</string>
-            <key>FooterText</key><string>Title boot screen: the attract title with a progress bar while the game boots, in place of the Data Loading and network check screens. Show frame rate: pictures per second and the build, lower left.</string>
+            <key>FooterText</key><string>Title boot screen: the attract title with a progress bar while the game boots, in place of the Data Loading and network check screens. Show frame rate: pictures per second and the build, lower left. Touch controls: on-screen steering, pedals, gears, view and START; Automatic shows them while no game controller is connected.</string>
         </dict>
     </array>
     <key>StringsTable</key><string>Root</string>

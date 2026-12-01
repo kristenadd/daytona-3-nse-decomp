@@ -121,8 +121,19 @@ app, or Finder with the device connected): `DCUSA2019.cache` and / or
 `DCUSA2017.cache` and the `shaders` folder (all from the Mac's
 `build/mac-host/prepared`) and the game folders. With both editions there
 the app opens on the launcher (as on the Mac, above: the edition, START,
-OPTIONS, CONTROLS; a controller or a hardware keyboard drives it);
-`DEVICECTL_CHILD_DCUSA_EDITION=2017` skips it. The game writes to
+OPTIONS, CONTROLS; a controller, a hardware keyboard or touch drives it:
+tap an item, the edition's arrows, a row's value arrows or slider, SELECT /
+BACK; drag to scroll a list; swipe sideways on the title for the edition);
+`DEVICECTL_CHILD_DCUSA_EDITION=2017` skips it.
+
+Without a controller, on-screen controls are laid over the game
+(`src/platform/ios/touch_controls.mm`, the OutRun 2 port's look and layout):
+on the left the steering arrows (a finger anywhere in the lower left steers;
+full lock while held, eased in over 100 ms) and the view change (views 1 to 4
+in turn, starting after the game's DEFAULT CAMERA); on the right the gas
+(tall) and brake (wide) pedals, gear down / up above the brake, and START
+top right. Opaque in menus, they fade to translucent while the race clock
+runs. They hide when a controller connects. Not on visionOS. The game writes to
 `Documents/container` (2019) or `Documents/container-2017`. Shaders cannot be translated on the device, so the shaders folder must
 already hold every shader the game uses. The build puts the Mac's translated
 shaders in the app (`DCUSA_BUNDLE_SHADERS`), so Documents needs a `shaders`
@@ -394,6 +405,10 @@ edition started last, shown first.
 
 "Title boot screen" (on by default) shows the boot screen (`DCUSA_BOOT_SCREEN`).
 
+"Touch controls" (`touch_controls`): Automatic (default: shown while no
+controller is connected), Off, or Always (shown with a controller too).
+`DCUSA_TOUCH` overrides it.
+
 The app declares itself a racing game with Game Mode support
 (`LSApplicationCategoryType`, `LSSupportsGameMode` in Info.plist), so iOS
 gives it Game Mode's CPU and GPU priority while it is in front.
@@ -410,6 +425,8 @@ gives it Game Mode's CPU and GPU priority while it is in front.
 | `DCUSA_LAUNCHER=0` | dcrun: skip the launcher and run the first edition offered (2019 when it is there). Default: the launcher in a window. |
 | `DCUSA_TITLE_DIR=<folder>` | Where the editions' title images (`title.png`, `title2017.png`) are looked for first, for the boot screen (default `<cache folder>/boot`; the Mac app sets its own). |
 | `DCUSA_PAD=0` | Ignore game controllers. |
+| `DCUSA_TOUCH=0\|1\|2` | iPhone / iPad touch controls: 0 off, 1 while no controller is connected, 2 always (the Simulator always reports a virtual controller, so test there with 2). Default: the Settings app's "Touch controls" (Automatic, as 1). |
+| `DCUSA_TOUCH_STEER_MS=<ms>` | Touch steering: time from centre to full lock while an arrow is held (default 100; back to centre twice as fast; 0: at once). |
 | `DCUSA_PAD_SCRIPT=<file>` | Play a pad script instead of a controller (`src/runtime/pad_script.hpp`; on iOS a file in Documents). Its frames count presents. |
 | `DCUSA_PAD_SCRIPT_FROM=attract` | Frame 1 of the script is the first present of attract, so one script fits both a paced and an unpaced boot. |
 | `DCUSA_AUDIO=0` | No speakers (silent output, paced in real time). |
@@ -456,7 +473,8 @@ gives it Game Mode's CPU and GPU priority while it is in front.
 | --- | --- |
 | `DCUSA_LAUNCHER_SHOT=<file>` | The launcher keeps writing its latest frame there (every 20 frames): a PNG on Mac and iOS, a BMP with SDL. |
 | `DCUSA_LAUNCHER_SCREEN=options\|controls` | The launcher opens on that list. |
-| `DCUSA_LAUNCHER_PROMPTS=ps\|xbox\|nintendo\|keys` | The launcher's button prompts for that pad, whatever is connected. |
+| `DCUSA_LAUNCHER_PROMPTS=ps\|xbox\|nintendo\|keys\|touch` | The launcher's button prompts for that pad, whatever is connected (`touch`: tappable SELECT / BACK and taller rows; iOS shows them by itself until a controller or key is used). |
+| `DCUSA_TOUCH_TRACE=1` | iOS: log the touch controls (shown / hidden, the buttons pressed, the view chosen). |
 | `DCUSA_LAUNCHER_START=1` | The launcher presses START by itself after a second (the hand-over to the game, unattended). |
 | `DCUSA_STATS=1` | Draw, texture and frame-time reports at presents 1, 30 and every `DCUSA_EVERY`; also host API logging (Vulkan: passes, barriers and resolves per frame, every 1000 frames). |
 | `DCUSA_EVERY=<n>` | Report (and with `DCUSA_FRAME`, write) every nth present. |

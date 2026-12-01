@@ -42,4 +42,13 @@ void display_size(std::uint32_t* width, std::uint32_t* height);
 // (audio::DsMixer::pull with this as `user`).
 audio::DsMixer& sound_mixer();
 
+// The game's state for the platform (the iOS touch controls), from any thread:
+// `playing` once the boot (and the boot screen) has given way to the game;
+// `racing` while the HUD's race timer runs (it moved in the last half second).
+struct GameStatus {
+    bool playing = false;
+    bool racing = false;
+};
+GameStatus game_status();
+
 }

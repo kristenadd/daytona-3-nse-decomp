@@ -59,6 +59,13 @@ struct LauncherEdition {
 
 enum class Action { None, Up, Down, Left, Right, Confirm, Back };
 
+// A finger on the screen (iPhone / iPad), in drawable pixels. One finger at a
+// time drives the launcher: a tap picks what it lands on (START, OPTIONS,
+// CONTROLS, the edition's arrows, a row, a row's value arrows or slider, the
+// footer's SELECT / BACK); a drag scrolls a list or moves a slider; a sideways
+// swipe on the title changes the edition.
+enum class TouchPhase { Began, Moved, Ended, Cancelled };
+
 class Launcher {
 public:
     Launcher();
@@ -74,6 +81,7 @@ public:
 
     void key(Action a);                // a key press (repeats included)
     void pad(const GamepadState& s);   // the controller, once a frame
+    void touch(TouchPhase phase, float x_px, float y_px);  // the first finger down
     const DrawList& frame();           // advances and draws
 
     static constexpr int kRate = 44100;
@@ -84,8 +92,10 @@ public:
     int chosen() const;  // the edition started (index into the list given)
     const LauncherEdition* edition(int i) const;
 
-    // Testing: the prompts of this pad ("ps", "xbox", "nintendo", "keys").
+    // Testing: the prompts of this pad ("ps", "xbox", "nintendo", "keys", "touch").
     void set_prompts(const char* which);
+    // The prompts to show until a pad, key or finger is used.
+    void initial_prompts(const char* which);
 
     struct State;
 private:
