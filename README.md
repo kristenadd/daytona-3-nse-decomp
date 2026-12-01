@@ -63,12 +63,13 @@ start, right/left trigger gas/brake, left stick steering, right/left shoulder
 shift up/down, Y/X/B/A views 1-4. Menus are confirmed with the gas.
 `--headless` (or `DCUSA_WINDOW=0`) runs without a window, for scripted runs.
 
-`DCUSA_SHOW_FPS=1` shows the pictures drawn per second and the build (the
-commit, `+` when built with uncommitted changes, and the build time) in the
-lower-left corner; the boot screen always shows the build under its bar. On
-iOS it is the Settings app's "Show frame rate"; for the Mac app,
-`defaults write local.dcusa.mac ShowFPS -bool true`. Those set how it starts;
-in game, pressing the right stick (R3) turns it on or off. It also shows two
+Pressing the controller's right stick (R3) in game shows the pictures drawn
+per second and the build (the commit, `+` when built with uncommitted
+changes, and the build time) in the lower-left corner, and pressing it again
+hides them; the boot screen always shows the build under its bar. It starts
+off, and on iPhone / iPad it goes off when the controller disconnects (touch
+play has no switch for it). `DCUSA_SHOW_FPS=1` starts it on, for developer
+runs (dcrun, devicectl). It also shows two
 clocks, to find a moment of a recording again: `A m:ss.s`, the time since
 attract began in game ticks (60 a second; the same moment in any run, since
 attract plays the same course order after every boot), and `R m:ss.cc`, the

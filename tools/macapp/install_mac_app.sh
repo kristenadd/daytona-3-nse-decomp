@@ -52,8 +52,6 @@ here=\${0:A:h}
 res=\$here/../Resources
 export DCUSA_SHADERS="$prepared/shaders"
 export DCUSA_BOOT_SCREEN=\${DCUSA_BOOT_SCREEN:-1}
-# defaults write local.dcusa.mac ShowFPS -bool true: the frame rate and build, lower left.
-[[ \$(defaults read local.dcusa.mac ShowFPS 2>/dev/null) == 1 ]] && export DCUSA_SHOW_FPS=\${DCUSA_SHOW_FPS:-1}
 # The editions' titles (title.png, title2017.png): the picker and the boot screen.
 export DCUSA_TITLE_DIR=\${DCUSA_TITLE_DIR:-\$res/boot}
 [[ -f \$res/boot/font.ttf ]] && export DCUSA_BOOT_SCREEN_FONT=\${DCUSA_BOOT_SCREEN_FONT:-\$res/boot/font.ttf}

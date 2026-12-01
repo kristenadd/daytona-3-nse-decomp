@@ -175,8 +175,6 @@ void* run_game(void*) {
     // bundle (tools/bootscreen/capture_title.py, from the player's game on a Mac).
     {
         NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
-        // "Show frame rate": pictures per second and the build, lower left.
-        if ([defaults boolForKey:@"show_fps"]) setenv("DCUSA_SHOW_FPS", "1", 0);
         const bool on = [defaults objectForKey:@"boot_screen"] == nil || [defaults boolForKey:@"boot_screen"];
         const std::string image = choice.image.string();  // the chosen edition's title
         if (on && !image.empty()) {

@@ -93,6 +93,11 @@ agreed to this).
    version. Checked in the iPad Simulator (trace: 0.17, 0.42, 0.85 sliding
    out, a far press 0.85 at once, a near one under 0.05). **Verified** by the
    user on the iPhone 18 Pro Max (8f98b79): "Feels good".
+   The frame-rate display starts off and only a controller's R3 turns it on
+   (the user's request: touch play cannot turn it off); the Settings app's
+   "Show frame rate" and the Mac app's ShowFPS default are gone, and it goes
+   off when the controller disconnects. `DCUSA_SHOW_FPS=1` is for developer
+   runs only.
    1. **More pictures a second (goal: a steady 60 on the iPhone).** Races
       run at 60 ticks with frame skip, drawing about 44 pictures a second
       (`DCUSA_SKIP_LOG` averages over ticks 16,500 to 21,500 of the scripted

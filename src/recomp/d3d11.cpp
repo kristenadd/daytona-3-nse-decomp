@@ -4772,4 +4772,5 @@ void toggle_fps_overlay() {
     }
     g_fps_overlay.store(v == 1 ? 0 : 1, std::memory_order_relaxed);
 }
+void hide_fps_overlay() { g_fps_overlay.store(0, std::memory_order_relaxed); }
 }  // namespace dcusa

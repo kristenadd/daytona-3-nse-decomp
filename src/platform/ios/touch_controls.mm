@@ -22,6 +22,7 @@
 
 #include "platform/macos/haptic_motor.hpp"
 #include "recomp/d3d11.hpp"
+#include "recomp/overlay.hpp"
 #include "runtime/pad_mapping.hpp"
 
 namespace dcusa::touch {
@@ -92,6 +93,8 @@ public:
         PadSnapshot p = controller_ != nullptr ? controller_->sample() : PadSnapshot{};
         if (p.connected != g_controller.load(std::memory_order_relaxed)) {
             g_controller.store(p.connected, std::memory_order_relaxed);
+            // The frame rate goes off with the controller: touch cannot turn it off.
+            if (!p.connected) hide_fps_overlay();
             if (trace()) std::fprintf(stderr, "touch: controller %s\n", p.connected ? "connected" : "gone");
         }
         if (!active()) {
