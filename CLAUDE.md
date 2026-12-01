@@ -91,7 +91,8 @@ agreed to this).
    full lock halfway across an arrow's outer half, curve t^1.5), no ramp, so
    far out is a hard turn at once; `DCUSA_TOUCH_STEER=full` keeps the first
    version. Checked in the iPad Simulator (trace: 0.17, 0.42, 0.85 sliding
-   out, a far press 0.85 at once, a near one under 0.05).
+   out, a far press 0.85 at once, a near one under 0.05). **Verified** by the
+   user on the iPhone 18 Pro Max (8f98b79): "Feels good".
    1. **More pictures a second (goal: a steady 60 on the iPhone).** Races
       run at 60 ticks with frame skip, drawing about 44 pictures a second
       (`DCUSA_SKIP_LOG` averages over ticks 16,500 to 21,500 of the scripted
