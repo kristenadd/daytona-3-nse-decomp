@@ -84,7 +84,8 @@ agreed to this).
    change, a share of the steady force) sudden: a big rumble while steering,
    gone at once on letting go. Cornering forces are small flickering ones
    (+-3) that it doubled; now only swings both ways rumble, with a fade in /
-   out (`RumbleMix`, test_pad).
+   out (`RumbleMix`, test_pad). **Verified** by the user on the iPhone 18 Pro
+   Max (0bc451d): "Feels good".
    1. **More pictures a second (goal: a steady 60 on the iPhone).** Races
       run at 60 ticks with frame skip, drawing about 44 pictures a second
       (`DCUSA_SKIP_LOG` averages over ticks 16,500 to 21,500 of the scripted
