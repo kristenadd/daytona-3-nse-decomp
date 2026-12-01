@@ -19,12 +19,34 @@ float rumble_gain() {
     return gain;
 }
 
-void RumbleMix::update(float force, float& low, float& high) {
-    shake = std::max(shake * 0.92f, std::fabs(force - last) * 2.0f);
-    last = force;
+void RumbleMix::update(float f, float& low, float& high) {
+    constexpr float kStep = 2.5f / 15.0f;  // a move this big counts as part of a swing
+    constexpr float kDead = 0.2f;          // swings of 3 of 15 or less: cornering, no rumble
+    constexpr float kFull = 0.75f;         // amplitude for full rumble
+    this->force[at] = f;
+    delta[at] = f - last;
+    at = (at + 1) % kWindow;
+    last = f;
+    float lo = f, hi = f;
+    bool up = false, down = false;
+    for (int i = 0; i < kWindow; ++i) {
+        lo = std::min(lo, this->force[i]);
+        hi = std::max(hi, this->force[i]);
+        up = up || delta[i] >= kStep;
+        down = down || delta[i] <= -kStep;
+    }
+    // Both ways within the window: a swing, by half its range; a step is not.
+    const float amp = up && down ? (hi - lo) / 2.0f : 0.0f;
+    const float swing_target = std::clamp((amp - kDead) / (kFull - kDead), 0.0f, 1.0f);
+    // A long hold near full force (the car on a wall): a soft hum.
+    steady += (f - steady) * 0.08f;
+    const float hold_target = 0.3f * std::clamp((std::fabs(steady) - 0.5f) / 0.4f, 0.0f, 1.0f);
+    const auto envelope = [](float& e, float target) { e += (target - e) * (target > e ? 0.3f : 0.065f); };
+    envelope(swing, swing_target);
+    envelope(hold, hold_target);
     const float gain = rumble_gain();
-    low = std::clamp(shake * gain, 0.0f, 1.0f);
-    high = std::clamp(std::fabs(force) * 0.2f * gain, 0.0f, 1.0f);
+    low = std::clamp(swing * gain, 0.0f, 1.0f);
+    high = std::clamp(std::max(hold, swing * 0.4f) * gain, 0.0f, 1.0f);
 }
 
 float apply_dead_zone(float value, float dead_zone) {

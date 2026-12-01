@@ -138,9 +138,13 @@ press is felt as a tap, and in touch play the game's rumble plays on the phone.
 
 Controllers rumble with the game's wheel force feedback (Mac, iOS, Linux and
 the Deck): the host stands in for the cabinet's force-feedback helper
-(`InpWrapper.exe`) and turns the motor commands into rumble as daytona-shim
-does, shake from grass, kerbs, scraping and hits on the large motor and a
-little of the steady cornering pull on the small one. The game writes to
+(`InpWrapper.exe`) and turns the wheel-motor commands into rumble. The game
+has no rumble of its own (it never vibrates a pad), so the mix is the port's:
+only the force's swings both ways (grass, scraping, hits) shake the large
+motor, by their size; cornering forces and steps do not; a long hold (the car
+leaning on a wall) is a soft hum on the small one; it all fades in over about
+50 ms and out over about 250 ms (`RumbleMix`, `src/runtime/pad_mapping.cpp`).
+`DCUSA_FFB_LOG=2` logs each tick's steering, gas and force to tune it. The game writes to
 `Documents/container` (2019) or `Documents/container-2017`. Shaders cannot be translated on the device, so the shaders folder must
 already hold every shader the game uses. The build puts the Mac's translated
 shaders in the app (`DCUSA_BUNDLE_SHADERS`), so Documents needs a `shaders`
@@ -487,7 +491,7 @@ gives it Game Mode's CPU and GPU priority while it is in front.
 | `DCUSA_LAUNCHER_SHOT=<file>` | The launcher keeps writing its latest frame there (every 20 frames): a PNG on Mac and iOS, a BMP with SDL. |
 | `DCUSA_LAUNCHER_SCREEN=options\|controls` | The launcher opens on that list. |
 | `DCUSA_LAUNCHER_PROMPTS=ps\|xbox\|nintendo\|keys\|touch` | The launcher's button prompts for that pad, whatever is connected (`touch`: tappable SELECT / BACK and taller rows; iOS shows them by itself until a controller or key is used). |
-| `DCUSA_FFB_LOG=1` | Log each force the game sends (-15 .. 15) and unknown commands. |
+| `DCUSA_FFB_LOG=1\|2` | 1: log each force the game sends (-15 .. 15) and unknown commands; 2: also each tick's steering, gas and force (`ffb <tick> <steer> <gas> <force>`). |
 | `DCUSA_TOUCH_TRACE=1` | iOS: log the touch controls (shown / hidden, the buttons pressed, the view chosen). |
 | `DCUSA_LAUNCHER_START=1` | The launcher presses START by itself after a second (the hand-over to the game, unattended). |
 | `DCUSA_STATS=1` | Draw, texture and frame-time reports at presents 1, 30 and every `DCUSA_EVERY`; also host API logging (Vulkan: passes, barriers and resolves per frame, every 1000 frames). |

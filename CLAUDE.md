@@ -80,7 +80,11 @@ agreed to this).
    control press is a tap and touch play gets the rumble on the phone.
    Settings "Vibration", `DCUSA_RUMBLE`. Checked: 2019 race forces in the log
    (helper registered, about 1,900 changes, no stop) and 2017 (4,735, no
-   stop). Installed on the iPhone; not yet felt on a pad or the phone.
+   stop). The user found the first mix (daytona-shim's: shake from every
+   change, a share of the steady force) sudden: a big rumble while steering,
+   gone at once on letting go. Cornering forces are small flickering ones
+   (+-3) that it doubled; now only swings both ways rumble, with a fade in /
+   out (`RumbleMix`, test_pad).
    1. **More pictures a second (goal: a steady 60 on the iPhone).** Races
       run at 60 ticks with frame skip, drawing about 44 pictures a second
       (`DCUSA_SKIP_LOG` averages over ticks 16,500 to 21,500 of the scripted

@@ -102,10 +102,57 @@ void script() {
     CHECK(!bad.parse("5 start=1\n", &why));
 }
 
+// The rumble mix, on force patterns recorded from a Daytona race (in 15ths).
+void rumble() {
+    const auto run = [](const int* pattern, int n, int ticks, float* peak_low, float* last_high, float* max_jump) {
+        RumbleMix m;
+        float prev = 0, low = 0, high = 0;
+        *peak_low = 0;
+        *max_jump = 0;
+        for (int t = 0; t < ticks; ++t) {
+            m.update(static_cast<float>(pattern[t % n]) / 15.0f, low, high);
+            *peak_low = std::fmax(*peak_low, low);
+            *max_jump = std::fmax(*max_jump, std::fabs(low - prev));
+            prev = low;
+        }
+        *last_high = high;
+    };
+    float peak = 0, high = 0, jump = 0;
+    // Cornering: small forces with a flicker and the odd flip: no rumble.
+    const int corner[] = {2, 4, 4, 2, 4, 4, -3, -3, -3, 3, 3, 3, 3, 3, 3};
+    run(corner, 15, 300, &peak, &high, &jump);
+    CHECK(peak < 0.15f);
+    CHECK(high < 0.05f);
+    // Grass: swings of about 11 both ways: strong, and it builds up, not at once.
+    const int grass[] = {9, 11, 11, 9, 11, 11, -11, -11, -9, -11, -11, -9};
+    run(grass, 12, 300, &peak, &high, &jump);
+    CHECK(peak > 0.8f);
+    CHECK(jump < 0.35f);
+    // Scraping: swings of 7: medium.
+    const int scrape[] = {7, 7, 5, 7, 7, -5, -7, -7, -5, -7, -7, 5};
+    run(scrape, 12, 300, &peak, &high, &jump);
+    CHECK(peak > 0.3f && peak < 0.7f);
+    // Leaning on a wall: a hold near 14: no shake, a soft hum on the small motor.
+    const int wall[] = {-14, -14, -12};
+    run(wall, 3, 300, &peak, &high, &jump);
+    CHECK(peak < 0.05f);
+    CHECK(high > 0.2f && high < 0.4f);
+    // Grass, then nothing: it fades out over a few hundred ms, not at once.
+    RumbleMix m;
+    float low = 0, h = 0;
+    for (int t = 0; t < 120; ++t) m.update(static_cast<float>(grass[t % 12]) / 15.0f, low, h);
+    const float on = low;
+    for (int t = 0; t < 6; ++t) m.update(0, low, h);
+    CHECK(low > on * 0.5f);  // still there 100 ms later
+    for (int t = 0; t < 60; ++t) m.update(0, low, h);
+    CHECK(low < 0.05f);  // gone after a second
+}
+
 }  // namespace
 
 int main() {
     layout();
     script();
+    rumble();
     return check_result();
 }

@@ -92,13 +92,21 @@ PadSnapshot map_gamepad(const GamepadState& pad, const PadBindings& b);
 
 // ---- rumble ----
 
-// The game's wheel force (-1 .. +1, ffb_force) as a pad's two motors, as
-// daytona-shim does: the force is mostly a steady pull in corners, with fast
-// alternations for grass, kerbs, scraping and hits. The alternations drive the
-// large (low) motor, a little of the steady pull the small (high) one. Call
-// once a tick; levels 0 .. 1, scaled by rumble_gain().
+// The game's wheel force (-1 .. +1, ffb_force) as a pad's two motors. The
+// cabinet's motor gets the Daytona ROM's drive-board effects: small forces
+// (3 of 15 or less, with a frame-to-frame flicker) while cornering, long holds
+// near 14 while the car leans on a wall, and swings both ways (about 5 Hz,
+// amplitude 7 to 14) for grass, scraping and hits. A pad rumbles with the
+// swings only: the large (low) motor follows their size over the last 12
+// ticks (steps and small flicker do not count), the small (high) one adds a
+// soft steady hum while a wall hold lasts and a share of the swings. Both fade
+// in over about 50 ms and out over about 250 ms. Call once a tick; levels
+// 0 .. 1, scaled by rumble_gain().
 struct RumbleMix {
-    float last = 0.0f, shake = 0.0f;
+    static constexpr int kWindow = 12;
+    float force[kWindow] = {}, delta[kWindow] = {};
+    int at = 0;
+    float last = 0.0f, steady = 0.0f, swing = 0.0f, hold = 0.0f;
     void update(float force, float& low, float& high);
 };
 // DCUSA_RUMBLE=<percent> (default 100; 0 turns vibration off).

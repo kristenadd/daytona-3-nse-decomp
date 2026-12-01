@@ -292,7 +292,11 @@ the host's, and the game's `SendMessageTimeoutA` commands (`WM_COPYDATA`,
 `ffb_force()`, which each pad source turns into rumble (`RumbleMix`; Core
 Haptics on Mac and iOS, SDL elsewhere; daytona-shim NOTES.md section 6 has
 the protocol). A scripted Daytona race sends about 1,900 changes in a few
-minutes, forces up to 14 of 15.
+minutes, forces up to 14 of 15. What they are (a race logged per tick with
+`DCUSA_FFB_LOG=2`, set against its frames): cornering gives small forces
+(3 of 15 or less, flickering frame to frame); leaning on a wall a hold near
+14 (-14 -14 -12 repeating); scraping a wall swings of 7 both ways at about
+5 Hz; grass swings of 11. `RumbleMix` rumbles with the swings only.
 
 Autoplay (`AutoPlaySetting.ini`, or a scripted snapshot) is what Phase 5 drives.
 The handler has to accept that source as well as a live pad.

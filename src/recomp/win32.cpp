@@ -3033,6 +3033,16 @@ void sample_pad(std::uint8_t* mem) {
     if (pad_source == nullptr) return;
     pad_snapshot = pad_source->sample();
     pad_source->force_feedback(ffb_value);
+    // DCUSA_FFB_LOG=2: each tick's steering, gas and the game's force (to tune the rumble).
+    static const bool per_tick = [] {
+        const char* v = std::getenv("DCUSA_FFB_LOG");
+        return v != nullptr && *v == '2';
+    }();
+    static std::uint64_t tick = 0;
+    ++tick;
+    if (per_tick)
+        std::fprintf(stderr, "ffb %llu %.2f %.2f %d\n", static_cast<unsigned long long>(tick), pad_snapshot.steering,
+                     pad_snapshot.accelerator, static_cast<int>(std::lround(ffb_value * 15.0f)));
 }
 
 float ffb_force() { return ffb_value; }
