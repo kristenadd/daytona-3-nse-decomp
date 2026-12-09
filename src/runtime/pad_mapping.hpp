@@ -39,9 +39,23 @@ struct GamepadState {
 };
 
 // Stick travel inside the dead zone reads as centre; the rest is rescaled so
-// full deflection is still full lock.
-constexpr float kStickDeadZone = 0.10f;
+// full deflection is still full lock. 0.09 is the Xbox 360 edition's.
+constexpr float kStickDeadZone = 0.09f;
 float apply_dead_zone(float value, float dead_zone);
+
+// A stick's steering as the Xbox 360 edition shapes it (sub_8214A598): the
+// arcade's wheel is linear over a wide turn, so a linear stick is twitchy.
+// After the dead zone the value is squared (power 2.0 at full throttle, 1.9
+// off it) and eased toward that target each tick: half the gap a tick, and
+// past 0.125 outward at most (15 + 49 k) / 255 a tick (0.06 at full throttle,
+// 0.25 off it), back toward centre at most 28 / 255. k = 1 - (1 - brake) *
+// gas, with the 360's trigger curve. Call once a game tick (60 Hz).
+// DCUSA_STEER=linear keeps the plain dead-zoned stick.
+struct SteeringFilter {
+    float value = 0.0f;
+    float update(float stick, float accelerator, float brake);
+};
+bool steering_linear();
 
 // ---- the bindings ----
 
@@ -117,7 +131,10 @@ float rumble_gain();
 class GamepadSource : public PadSource {
 public:
     virtual GamepadState read() = 0;
-    PadSnapshot sample() override { return map_gamepad(read()); }
+    PadSnapshot sample() override;
+
+private:
+    SteeringFilter steering_;
 };
 
 }  // namespace dcusa

@@ -7,6 +7,7 @@
 #include <fstream>
 #include <mutex>
 #include <sstream>
+#include <string>
 #include <vector>
 
 namespace dcusa {
@@ -55,6 +56,53 @@ float apply_dead_zone(float value, float dead_zone) {
     const float mag = std::fabs(v);
     if (mag <= dead_zone) return 0.0f;
     return std::copysign((mag - dead_zone) / (1.0f - dead_zone), v);
+}
+
+bool steering_linear() {
+    static const bool linear = [] {
+        const char* v = std::getenv("DCUSA_STEER");
+        return v != nullptr && std::string(v) == "linear";
+    }();
+    return linear;
+}
+
+float SteeringFilter::update(float stick, float accelerator, float brake) {
+    // The 360's pedal curve, for the throttle weight only: 0 under 0.1, then
+    // squared, full at 0.9.
+    const auto pedal = [](float v) {
+        if (!(v >= 0.1f)) return 0.0f;
+        const float t = (std::min(v, 0.9f) - 0.1f) * 1.25f;
+        return t * t;
+    };
+    if (!(stick == stick)) stick = 0.0f;
+    const float k = 1.0f - (1.0f - pedal(brake)) * pedal(accelerator);
+    const float target = std::copysign(std::pow(std::min(std::fabs(stick), 1.0f), 2.0f - 0.1f * k), stick);
+    const float d = target - value;
+    if (std::fabs(d) <= 1e-6f) {
+        value = target;
+        return value;
+    }
+    float step = d * 0.5f;
+    if (target * value >= 0.0f && std::fabs(target) > std::fabs(value)) {
+        if (std::fabs(target) > 0.125f) {
+            const float most = (15.0f + 49.0f * k) / 255.0f;
+            step = std::clamp(step, -most, most);
+        }
+    } else {
+        step = std::clamp(step, -28.0f / 255.0f, 28.0f / 255.0f);
+    }
+    value = std::clamp(value + step, -1.0f, 1.0f);
+    return value;
+}
+
+PadSnapshot GamepadSource::sample() {
+    PadSnapshot s = map_gamepad(read());
+    if (!s.connected) {
+        steering_ = {};
+        return s;
+    }
+    if (!steering_linear()) s.steering = steering_.update(s.steering, s.accelerator, s.brake);
+    return s;
 }
 
 namespace {

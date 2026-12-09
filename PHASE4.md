@@ -134,9 +134,21 @@ gamepad layout:
 | Start | Start / Options |
 | Shift up / down | Right / left shoulder |
 | View 1 / 2 / 3 / 4 | Y / X / B / A (Triangle / Square / Circle / Cross) |
-| Steering | Left stick X, 10% dead zone, rescaled to full lock |
+| Steering | Left stick X, shaped as the Xbox 360 edition does (below) |
 | Gas / brake | Right / left trigger, analog |
 | Gear 1..4 | Unassigned |
+
+Stick steering follows the Xbox 360 edition (its `sub_8214BEE8` /
+`sub_8214A598`, read from that port's recompiled code and executable): 9% dead
+zone, rescaled; the target is `sign(t) |t|^(2.0 - 0.1 k)` with `k = 1 - (1 -
+brake) * gas` (the 360's pedal curve: 0 under 0.1, squared, full at 0.9), so
+power 2.0 at full throttle and 1.9 off it; each tick the value moves half the
+gap, outward past 0.125 at most `(15 + 49 k) / 255` and back toward centre at
+most `28 / 255`. The arcade's wheel is linear over a wide turn, which on a
+stick (measured: 0.10 of stick gave 10% of full lock) made steering twitchy.
+`SteeringFilter` in `pad_mapping`, applied by `GamepadSource::sample` once a
+tick; pad scripts and touch steering bypass it. `DCUSA_STEER=linear` turns it
+off.
 
 `src/platform/macos/gamecontroller_pad.mm` reads the first extended gamepad
 through GameController.framework (`shouldMonitorBackgroundEvents`; the main run

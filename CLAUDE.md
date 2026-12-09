@@ -93,6 +93,14 @@ agreed to this).
    version. Checked in the iPad Simulator (trace: 0.17, 0.42, 0.85 sliding
    out, a far press 0.85 at once, a near one under 0.05). **Verified** by the
    user on the iPhone 18 Pro Max (8f98b79): "Feels good".
+   Controller steering as the Xbox 360 edition's (the user's request,
+   2026-12-08: steering felt twitchy, a small push jammed it right): the stick
+   was linear to the arcade's wide wheel (0.10 of stick = 10% of lock); now
+   the 360's `sub_8214A598` shaping (9% dead zone, power 2.0 / 1.9 by
+   throttle, eased each tick, capped return; PHASE4 "Controls",
+   `DCUSA_STEER=linear` for the old one). test_pad checks it. Not yet felt by
+   the user. Not explained: the car turning right with the stick untouched
+   (a centred stick gives the game exactly centre, 0x7F88).
    The frame-rate display starts off and only a controller's R3 turns it on
    (the user's request: touch play cannot turn it off); the Settings app's
    "Show frame rate" and the Mac app's ShowFPS default are gone, and it goes

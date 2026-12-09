@@ -59,7 +59,8 @@ for 2019, `container-2017`).
 This opens a 1280×720 window (resizable; Ctrl-Cmd-F for full screen, Cmd-Q to
 quit). Metal, the shader folder (`build/mac-host/prepared/shaders`) and
 translation of new shaders are on by default. Pad controls: Back coin, Start
-start, right/left trigger gas/brake, left stick steering, right/left shoulder
+start, right/left trigger gas/brake, left stick steering (shaped as in the
+Xbox 360 edition: gentle near centre, eased in), right/left shoulder
 shift up/down, Y/X/B/A views 1-4. Menus are confirmed with the gas.
 `--headless` (or `DCUSA_WINDOW=0`) runs without a window, for scripted runs.
 
@@ -443,6 +444,7 @@ gives it Game Mode's CPU and GPU priority while it is in front.
 | `DCUSA_LAUNCHER=0` | dcrun: skip the launcher and run the first edition offered (2019 when it is there). Default: the launcher in a window. |
 | `DCUSA_TITLE_DIR=<folder>` | Where the editions' title images (`title.png`, `title2017.png`) are looked for first, for the boot screen (default `<cache folder>/boot`; the Mac app sets its own). |
 | `DCUSA_PAD=0` | Ignore game controllers. |
+| `DCUSA_STEER=curve\|linear` | Controller steering: `curve` (default) shapes the stick as the Xbox 360 edition does (9% dead zone, squared, eased toward the target each tick and back to centre at a capped rate); `linear` is the plain dead-zoned stick, straight to the wheel. |
 | `DCUSA_TOUCH=0\|1\|2` | iPhone / iPad touch controls: 0 off, 1 while no controller is connected, 2 always (the Simulator always reports a virtual controller, so test there with 2). Default: the Settings app's "Touch controls" (Automatic, as 1). |
 | `DCUSA_RUMBLE=<percent>` | Strength of the rumble from the game's force feedback (controllers; on an iPhone also the touch controls' taps and the phone's rumble in touch play). Default 100; 0 turns it off. |
 | `DCUSA_FFB=0` | Do not stand in for the force-feedback helper: the game gets no helper and sends no forces (no rumble). |

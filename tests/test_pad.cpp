@@ -61,12 +61,50 @@ void layout() {
     CHECK(near(map_gamepad(st).steering, 1.0f));
     st.left_x = -1.0f;
     CHECK(near(map_gamepad(st).steering, -1.0f));
-    st.left_x = 0.55f;
+    st.left_x = 0.545f;
     CHECK(near(map_gamepad(st).steering, 0.5f));
-    st.left_x = -0.55f;
+    st.left_x = -0.545f;
     CHECK(near(map_gamepad(st).steering, -0.5f));
     CHECK(near(apply_dead_zone(NAN, kStickDeadZone), 0.0f));
     CHECK(near(apply_dead_zone(3.0f, kStickDeadZone), 1.0f));
+}
+
+// The Xbox 360 edition's stick steering: squared, eased in, faster back.
+void steering_filter() {
+    const auto settle = [](SteeringFilter& f, float stick, float gas, int ticks) {
+        float v = 0.0f;
+        for (int i = 0; i < ticks; ++i) v = f.update(stick, gas, 0.0f);
+        return v;
+    };
+    // Settles on the curve: half stick is a quarter turn at full throttle.
+    SteeringFilter f;
+    CHECK(std::fabs(settle(f, 0.5f, 1.0f, 120) - 0.25f) < 1e-4f);
+    CHECK(std::fabs(settle(f, -1.0f, 1.0f, 120) + 1.0f) < 1e-4f);
+    // Off throttle the power is 1.9.
+    SteeringFilter g;
+    CHECK(std::fabs(settle(g, 0.5f, 0.0f, 120) - std::pow(0.5f, 1.9f)) < 1e-4f);
+    // Full lock from centre at full throttle: outward at most 15/255 a tick.
+    SteeringFilter h;
+    float prev = 0.0f;
+    for (int i = 0; i < 10; ++i) {
+        const float v = h.update(1.0f, 1.0f, 0.0f);
+        CHECK(v - prev <= 15.0f / 255.0f + 1e-6f);
+        prev = v;
+    }
+    CHECK(prev < 0.6f);
+    // Off throttle it turns in faster: (15 + 49) / 255 a tick.
+    SteeringFilter q;
+    CHECK(std::fabs(q.update(1.0f, 0.0f, 0.0f) - 64.0f / 255.0f) < 1e-5f);
+    // Letting go returns at most 28/255 a tick and ends exactly centred.
+    settle(h, 1.0f, 1.0f, 120);
+    CHECK(std::fabs(h.update(0.0f, 1.0f, 0.0f) - (1.0f - 28.0f / 255.0f)) < 1e-5f);
+    CHECK(settle(h, 0.0f, 1.0f, 120) == 0.0f);
+    // A small move eases in by halves (under 0.125 no rate cap).
+    SteeringFilter s;
+    CHECK(std::fabs(s.update(0.3f, 1.0f, 0.0f) - 0.045f) < 1e-5f);
+    // NaN reads as centre.
+    SteeringFilter n;
+    CHECK(n.update(NAN, 0.0f, 0.0f) == 0.0f);
 }
 
 void script() {
@@ -152,6 +190,7 @@ void rumble() {
 
 int main() {
     layout();
+    steering_filter();
     script();
     rumble();
     return check_result();
