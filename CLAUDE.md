@@ -98,8 +98,9 @@ agreed to this).
    was linear to the arcade's wide wheel (0.10 of stick = 10% of lock); now
    the 360's `sub_8214A598` shaping (9% dead zone, power 2.0 / 1.9 by
    throttle, eased each tick, capped return; PHASE4 "Controls",
-   `DCUSA_STEER=linear` for the old one). test_pad checks it. Not yet felt by
-   the user. Not explained: the car turning right with the stick untouched
+   `DCUSA_STEER=linear` for the old one). test_pad checks it. **Verified** by
+   the user on the iPhone 18 Pro Max (a2f3a3c): "Steering feels much better
+   now". Not explained: the car turning right with the stick untouched
    (a centred stick gives the game exactly centre, 0x7F88).
    The frame-rate display starts off and only a controller's R3 turns it on
    (the user's request: touch play cannot turn it off); the Settings app's
