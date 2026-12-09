@@ -100,8 +100,8 @@ agreed to this).
    throttle, eased each tick, capped return; PHASE4 "Controls",
    `DCUSA_STEER=linear` for the old one). test_pad checks it. **Verified** by
    the user on the iPhone 18 Pro Max (a2f3a3c): "Steering feels much better
-   now". Not explained: the car turning right with the stick untouched
-   (a centred stick gives the game exactly centre, 0x7F88).
+   now"; the car no longer turns right with the stick untouched (the user,
+   same build).
    The frame-rate display starts off and only a controller's R3 turns it on
    (the user's request: touch play cannot turn it off); the Settings app's
    "Show frame rate" and the Mac app's ShowFPS default are gone, and it goes
